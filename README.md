@@ -5,7 +5,7 @@
 
 同一套代码可以打出 macOS、Windows、Linux 三个版本。
 
-> **⬇️ [下载 Cluewell 1.2.1](https://github.com/JonathanLing/cluewell/releases/latest)** — macOS（Apple 芯片 / Intel）· Windows（安装版 / 免安装）· Linux
+> **⬇️ [下载 Cluewell 1.2.2](https://github.com/JonathanLing/cluewell/releases/latest)** — macOS（Apple 芯片 / Intel）· Windows（安装版 / 免安装）· Linux
 
 ## 下载
 
@@ -13,11 +13,11 @@
 
 | 平台 | 直接下载 | 说明 |
 | --- | --- | --- |
-| macOS（Apple 芯片） | [Cluewell-1.2.1-mac-arm64.dmg](https://github.com/JonathanLing/cluewell/releases/download/v1.2.1/Cluewell-1.2.1-mac-arm64.dmg) | 打开后把 Cluewell 拖进 Applications |
-| macOS（Intel） | [Cluewell-1.2.1-mac-x64.dmg](https://github.com/JonathanLing/cluewell/releases/download/v1.2.1/Cluewell-1.2.1-mac-x64.dmg) | 同上 |
-| Windows 64 位 | [Cluewell-1.2.1-win-x64-setup.exe](https://github.com/JonathanLing/cluewell/releases/download/v1.2.1/Cluewell-1.2.1-win-x64-setup.exe) | 安装版，可选安装目录、建桌面快捷方式 |
-| Windows 免安装 | [Cluewell-1.2.1-win-x64-portable.exe](https://github.com/JonathanLing/cluewell/releases/download/v1.2.1/Cluewell-1.2.1-win-x64-portable.exe) | 单文件，双击即用，可放 U 盘 |
-| Linux | [Cluewell-1.2.1-linux-x86_64.AppImage](https://github.com/JonathanLing/cluewell/releases/download/v1.2.1/Cluewell-1.2.1-linux-x86_64.AppImage) | `chmod +x` 后直接运行 |
+| macOS（Apple 芯片） | [Cluewell-1.2.2-mac-arm64.dmg](https://github.com/JonathanLing/cluewell/releases/download/v1.2.2/Cluewell-1.2.2-mac-arm64.dmg) | 打开后把 Cluewell 拖进 Applications |
+| macOS（Intel） | [Cluewell-1.2.2-mac-x64.dmg](https://github.com/JonathanLing/cluewell/releases/download/v1.2.2/Cluewell-1.2.2-mac-x64.dmg) | 同上 |
+| Windows 64 位 | [Cluewell-1.2.2-win-x64-setup.exe](https://github.com/JonathanLing/cluewell/releases/download/v1.2.2/Cluewell-1.2.2-win-x64-setup.exe) | 安装版，可选安装目录、建桌面快捷方式 |
+| Windows 免安装 | [Cluewell-1.2.2-win-x64-portable.exe](https://github.com/JonathanLing/cluewell/releases/download/v1.2.2/Cluewell-1.2.2-win-x64-portable.exe) | 单文件，双击即用，可放 U 盘 |
+| Linux | [Cluewell-1.2.2-linux-x86_64.AppImage](https://github.com/JonathanLing/cluewell/releases/download/v1.2.2/Cluewell-1.2.2-linux-x86_64.AppImage) | `chmod +x` 后直接运行 |
 
 macOS 用户可以一行装（会自动取最新 Release 并放进 `/Applications`）：
 
