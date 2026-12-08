@@ -24,7 +24,7 @@ var state = {
   status: '',
   tag: '',
   sort: 'new',
-  editing: null,
+  detail: null,
   selected: {},
   settings: { inboxDir: '', keywords: [] },
   loading: true
@@ -169,9 +169,6 @@ function cardHTML(c) {
       '<span class="date">' + fmtDate(c.createdAt) + '</span>' +
       (c.score ? '<span class="heat"><span>▲</span><span>' + fmtScore(c.score) + '</span></span>' : '') +
       '<div class="foot-actions">' +
-        '<button class="iconbtn" data-action="edit" data-id="' + c.id + '" title="编辑">' +
-          '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4l10-10-4-4L4 16v4z"/><path d="M14 6l4 4"/></svg>' +
-        '</button>' +
         '<button class="iconbtn danger" data-action="del" data-id="' + c.id + '" title="删除">' +
           '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7h14M10 7V5h4v2M6 7l1 13h10l1-13"/></svg>' +
         '</button>' +
@@ -255,13 +252,13 @@ function batchDelete() {
   }).catch(function (e) { toast(e.message, true); });
 }
 
-// ============ 抽屉（只读 / 编辑 两个状态） ============
-// 支持 #card-<id> 直接打开某张卡（只读），#card-<id>/edit 打开编辑态
+// ============ 抽屉（详情页：正文只读，只有状态和「我的备注」能改） ============
+// 支持 #card-<id> 直接打开某张卡
 function openFromHash() {
-  var m = String(location.hash || '').match(/^#card-(\d+)(\/edit)?$/);
+  var m = String(location.hash || '').match(/^#card-(\d+)/);
   if (!m) return;
   var c = state.cards.filter(function (x) { return String(x.id) === m[1]; })[0];
-  if (c) openDrawer(c, m[2] ? 'edit' : 'read');
+  if (c) openDrawer(c);
 }
 
 var BLANK_CARD = {
@@ -270,12 +267,12 @@ var BLANK_CARD = {
 };
 var X_SVG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 
-function openDrawer(card, mode) {
-  state.editing = card ? Object.assign({}, card) : Object.assign({}, BLANK_CARD);
-  state.drawerMode = mode || (card ? 'read' : 'edit');
+function openDrawer(card) {
+  state.detail = card ? Object.assign({}, card) : null;
+  noteSaved = card ? String(card.note || '').replace(/\s+$/, '') : '';
   renderDrawer();
   document.getElementById('mask').classList.add('open');
-  if (state.drawerMode === 'edit') focusTitle();
+  if (!card) focusTitle();
 }
 
 function focusTitle() {
@@ -287,23 +284,9 @@ function focusTitle() {
 
 function renderDrawer() {
   var el = document.getElementById('drawer');
-  var c = state.editing;
-  if (!c) return;
-  var read = state.drawerMode !== 'edit';
-  el.className = 'drawer open ' + (read ? 'read' : 'editing');
-  el.innerHTML = read ? readHTML(c) : editHTML(c);
-}
-
-function cancelEdit() {
-  var c = state.editing;
-  if (c && c.id) {
-    var orig = state.cards.filter(function (x) { return String(x.id) === String(c.id); })[0];
-    state.editing = orig ? Object.assign({}, orig) : c;
-    state.drawerMode = 'read';
-    renderDrawer();
-  } else {
-    closeDrawer();
-  }
+  var c = state.detail;
+  el.className = 'drawer open' + (c ? ' read' : ' editing');
+  el.innerHTML = c ? detailHTML(c) : editHTML(BLANK_CARD);
 }
 
 function blk(label, val, cls) {
@@ -321,8 +304,7 @@ function hostOf(u) {
   }
 }
 
-function readHTML(c) {
-  var st = STATUS[c.status] || STATUS.inbox;
+function detailHTML(c) {
   var tags = (c.tags || []).map(function (t) {
     return '<span class="tag" style="' + tagStyle(t) + '">' + esc(t) + '</span>';
   }).join('');
@@ -333,34 +315,97 @@ function readHTML(c) {
   if (c.createdAt) meta.push('<span>' + fmtDate(c.createdAt) + '</span>');
   if (c.updatedAt) meta.push('<span>改于 ' + fmtDate(c.updatedAt) + '</span>');
 
+  var picks = Object.keys(STATUS).map(function (k) {
+    return '<button class="spick' + (c.status === k ? ' on' : '') + '" data-action="set-status" data-status="' + k + '">' +
+      STATUS[k].label + '</button>';
+  }).join('');
+
   return '<div class="drawer-head">' +
-      '<span class="badge" style="background:' + st.bg + ';color:' + st.color + '">' + st.label + '</span>' +
-      '<span class="mode">只读</span>' +
+      '<span class="dhead">商机详情</span>' +
       '<span class="grow"></span>' +
       '<button class="iconbtn" data-action="close-drawer" title="关闭">' + X_SVG + '</button>' +
     '</div>' +
-    '<div class="drawer-body read">' +
+    '<div class="drawer-body detail">' +
+      '<div class="spicks">' + picks + '</div>' +
       '<h1 class="dtitle">' + esc(c.title || '未命名') + '</h1>' +
       (meta.length ? '<div class="dmeta">' + meta.join('<span class="dot"></span>') + '</div>' : '') +
       (tags ? '<div class="tags">' + tags + '</div>' : '') +
       blk('摘要', c.summary) +
       blk('为什么值得做', c.takeaway, 'quote') +
-      blk('我的备注', c.note) +
       (c.sourceUrl
         ? '<section class="blk"><h4>原帖</h4><p class="dlink"><a href="' + esc(c.sourceUrl) + '" target="_blank" rel="noopener"><span class="dlink-go">打开原帖 ↗</span><span class="dlink-url">' + esc(hostOf(c.sourceUrl)) + '</span></a></p></section>'
         : '') +
+      '<section class="blk note-blk">' +
+        '<h4>我的备注<span class="auto" id="noteHint">自动保存</span></h4>' +
+        '<textarea id="f_note" rows="3" placeholder="下一步打算做什么，随时写、自动存">' + esc(c.note) + '</textarea>' +
+      '</section>' +
     '</div>' +
-    '<div class="drawer-foot read">' +
-      '<button class="btn btn-primary" data-action="edit-card" style="flex:1"><span>编辑</span></button>' +
-      '<button class="btn btn-ghost" data-action="del" data-id="' + c.id + '"><span>删除</span></button>' +
+    '<div class="drawer-foot detail">' +
+      '<button class="btn btn-ghost danger" data-action="del" data-id="' + c.id + '"><span>删除卡片</span></button>' +
+      '<span class="grow"></span>' +
+      '<button class="btn btn-ghost" data-action="close-drawer"><span>关闭</span></button>' +
     '</div>';
 }
 
+var noteTimer = null;
+var noteSaved = '';
+
+function noteValue() {
+  var ta = document.getElementById('f_note');
+  return ta ? String(ta.value).replace(/\s+$/, '') : null;
+}
+
+function scheduleNoteSave() {
+  var hint = document.getElementById('noteHint');
+  if (hint) { hint.textContent = '未保存…'; hint.className = 'auto dirty'; }
+  clearTimeout(noteTimer);
+  noteTimer = setTimeout(flushNote, 700);
+}
+
+function flushNote() {
+  clearTimeout(noteTimer);
+  var val = noteValue();
+  if (val === null || !state.detail || !state.detail.id) return;
+  if (val === noteSaved) return;
+  var id = state.detail.id;
+  api('PATCH', '/api/cards/' + id, { note: val }).then(function () {
+    noteSaved = val;
+    state.detail.note = val;
+    var c = state.cards.filter(function (x) { return String(x.id) === String(id); })[0];
+    if (c) c.note = val;
+    var hint = document.getElementById('noteHint');
+    if (hint) {
+      hint.textContent = '已保存 ' + new Date().toTimeString().slice(0, 5);
+      hint.className = 'auto saved';
+    }
+  }).catch(function (e) { toast(e.message, true); });
+}
+
+function setStatus(st) {
+  if (!state.detail || !state.detail.id) return;
+  var id = state.detail.id;
+  var val = noteValue();
+  var body = { status: st };
+  if (val !== null && val !== noteSaved) body.note = val;
+  api('PATCH', '/api/cards/' + id, body).then(function () {
+    clearTimeout(noteTimer);
+    if (val !== null) noteSaved = val;
+    state.detail.status = st;
+    if (val !== null) state.detail.note = val;
+    var c = state.cards.filter(function (x) { return String(x.id) === String(id); })[0];
+    if (c) {
+      c.status = st;
+      if (val !== null) c.note = val;
+    }
+    renderDrawer();
+    toast('状态：' + STATUS[st].label);
+    load();
+  }).catch(function (e) { toast(e.message, true); });
+}
+
 function editHTML(c) {
-  var isNew = !c.id;
   return '<div class="drawer-head">' +
-      '<h2>' + (isNew ? '新建卡片' : '编辑卡片') + '</h2>' +
-      '<span class="mode edit">编辑中</span>' +
+      '<h2>新建卡片</h2>' +
       '<button class="iconbtn" data-action="close-drawer" title="关闭">' + X_SVG + '</button>' +
     '</div>' +
     '<div class="drawer-body edit">' +
@@ -381,19 +426,18 @@ function editHTML(c) {
         '<div class="field"><label>热度</label><input id="f_score" type="number" value="' + (c.score || 0) + '"></div>' +
       '</div>' +
       '<div class="field"><label>我的备注</label><textarea id="f_note" rows="2" placeholder="下一步打算做什么">' + esc(c.note) + '</textarea></div>' +
-      (c.updatedAt ? '<div class="meta-line">更新于 ' + fmtDate(c.updatedAt) + '</div>' : '') +
     '</div>' +
     '<div class="drawer-foot">' +
-      '<button class="btn btn-primary" data-action="save" style="flex:1"><span>保存</span></button>' +
-      (isNew ? '' : '<button class="btn btn-ghost" data-action="cancel-edit"><span>取消</span></button>') +
-      (isNew ? '' : '<button class="btn btn-ghost" data-action="del" data-id="' + c.id + '"><span>删除</span></button>') +
+      '<button class="btn btn-primary" data-action="save" style="flex:1"><span>创建</span></button>' +
+      '<button class="btn btn-ghost" data-action="close-drawer"><span>取消</span></button>' +
     '</div>';
 }
 
 function closeDrawer() {
+  if (state.detail) flushNote();
   document.getElementById('mask').classList.remove('open');
   document.getElementById('drawer').classList.remove('open');
-  state.editing = null;
+  state.detail = null;
 }
 
 function collectForm() {
@@ -413,16 +457,12 @@ function collectForm() {
 function saveCard() {
   var data = collectForm();
   if (!data.title) { toast('标题不能为空', true); document.getElementById('f_title').focus(); return; }
-  var isNew = !state.editing.id;
-  var editingId = state.editing.id;
-  var p = isNew ? api('POST', '/api/cards', data) : api('PATCH', '/api/cards/' + editingId, data);
-  p.then(function (d) {
-    toast(isNew ? '已创建' : '已保存');
-    var savedId = (d && (d.id || (d.card && d.card.id))) || editingId;
+  api('POST', '/api/cards', data).then(function (d) {
+    toast('已创建');
+    var savedId = d && (d.id || (d.card && d.card.id));
     return load().then(function () {
-      // 存完回到只读视图，方便对着看，而不是直接关掉
       var fresh = state.cards.filter(function (x) { return String(x.id) === String(savedId); })[0];
-      if (fresh) { openDrawer(fresh, 'read'); } else { closeDrawer(); }
+      if (fresh) openDrawer(fresh); else closeDrawer();
     });
   }).catch(function (e) { toast(e.message, true); });
 }
@@ -553,11 +593,10 @@ document.addEventListener('click', function (e) {
   if (action === 'edit') {
     e.stopPropagation();
     var c2 = state.cards.filter(function (x) { return String(x.id) === String(id); })[0];
-    if (c2) openDrawer(c2, 'edit');
+    if (c2) openDrawer(c2);
     return;
   }
-  if (action === 'edit-card') { state.drawerMode = 'edit'; renderDrawer(); focusTitle(); return; }
-  if (action === 'cancel-edit') { cancelEdit(); return; }
+  if (action === 'set-status') { setStatus(el.getAttribute('data-status')); return; }
   if (action === 'del') { e.stopPropagation(); delCard(id); return; }
   if (action === 'pick') { e.stopPropagation(); pick(id); return; }
   if (action === 'pickall') { e.stopPropagation(); pickAll(); return; }
@@ -605,6 +644,10 @@ document.addEventListener('click', function (e) {
   if (action === 'sort') { state.sort = el.getAttribute('data-sort'); render(); return; }
 });
 
+document.addEventListener('focusout', function (e) {
+  if (e.target.id === 'f_note' && state.detail && state.detail.id) flushNote();
+});
+
 document.addEventListener('change', function (e) {
   if (e.target.id !== 'impFile') return;
   var f = e.target.files && e.target.files[0];
@@ -619,8 +662,6 @@ document.addEventListener('change', function (e) {
 
 document.addEventListener('keydown', function (e) {
   if (e.key === 'Escape') {
-    // 编辑中先退回只读，再按一次才关闭
-    if (state.drawerMode === 'edit' && state.editing && state.editing.id) { cancelEdit(); return; }
     closeModal(); closeDrawer();
     if (selCount()) clearPick();
   }
@@ -635,6 +676,7 @@ document.addEventListener('keydown', function (e) {
 
 var t = null;
 document.addEventListener('input', function (e) {
+  if (e.target.id === 'f_note' && state.detail && state.detail.id) { scheduleNoteSave(); return; }
   if (e.target.id !== 'searchInput') return;
   clearTimeout(t);
   var v = e.target.value;
