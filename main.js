@@ -109,7 +109,8 @@ function buildMenu() {
 async function boot() {
   // 数据统一放 ~/.cluewell，桌面版与命令行版共用同一份
   try {
-    srv = await start(7788, { quiet: true });
+    const want = Number(process.env.CLUEWELL_PORT) || 7788;
+    srv = await start(want, { quiet: true });
   } catch (err) {
     dialog.showErrorBox('Cluewell 启动失败', '端口被占用或权限不足：' + err.message);
     app.quit();

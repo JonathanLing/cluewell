@@ -83,6 +83,11 @@
 
   <div class="tabs" id="tabs"></div>
 
+  <div class="card" style="padding:14px 18px">
+    <div style="font-size:13px;color:#7c7f87">当前关注关键词（提示词会带上它们，<a href="/" target="_blank">回主界面</a>左侧可改）</div>
+    <div id="kwLine" style="margin-top:6px;font-size:13.5px"></div>
+  </div>
+
   <div class="card">
     <h2 style="margin-top:0" id="toolName">豆包</h2>
     <p class="note" id="toolDesc" style="margin-top:0"></p>
@@ -102,7 +107,7 @@
   </div>
 
   <footer>
-    提示词里的地址、标签都是从本机 <code>/api/guide</code> 实时取的，跟着你当前端口走。
+    提示词里的接收目录、关注关键词、标签都是从本机 <code>/api/guide</code> 实时取的，跟着你当前的设置走。
   </footer>
 </div>
 
@@ -215,6 +220,10 @@ function modeBlock(mode) {
 
 function buildPrompt(tool) {
   const tagHint = (guide.tags && guide.tags.length) ? guide.tags.slice(0, 14).join('、') : 'SaaS、工具、副业、内容、AI、实体、本地生活';
+  const kws = (guide.keywords || []).filter(Boolean);
+  const kwBlock = kws.length
+    ? `我当前关注这些方向，命中任意一条的优先挑：\n${kws.map((k) => '- ' + k).join('\n')}\n\n明显不沾边的，即使 upvotes 很高也跳过。如果某个关键词连续几天都找不到像样的东西，不必硬凑，直接少写几条。`
+    : `我还没设关注关键词，你按上面版块里最典型的「一个人或小团队三个月能做出 MVP」来挑。`;
   return `# 角色
 你是我的线索侦察员。任务是从 Reddit 找出值得做的小生意 / 小工具，写成卡片存进我本地的 Cluewell。
 
@@ -224,6 +233,9 @@ function buildPrompt(tool) {
 3. 打开每个帖子的正文和高赞评论，把关键信息提炼成一张卡片
 4. 选质量最高的 8 条，按下面「写入方式」写进我的库
 5. 最后用一句话回报：新增 X 条、跳过 Y 条
+
+# 我更关心的方向
+${kwBlock}
 
 # 卡片字段
 - title      必填，25 字以内，说清"给谁做什么"
@@ -253,6 +265,10 @@ function render() {
   if (current.warn) { warnEl.textContent = current.warn; warnEl.classList.remove('hide'); }
   else { warnEl.classList.add('hide'); }
   document.getElementById('sched').innerHTML = current.sched;
+  const kws = (guide.keywords || []).filter(Boolean);
+  document.getElementById('kwLine').innerHTML = kws.length
+    ? kws.map((k) => '<span style="display:inline-block;background:#f2efe9;border-radius:6px;padding:2px 8px;margin:2px 4px 2px 0">' + k + '</span>').join('')
+    : '<span style="color:#b3ada2">还没设置，现在生成的是通用版提示词</span>';
   document.getElementById('prompt').value = buildPrompt(current);
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.dataset.key === current.key));
 }

@@ -26,6 +26,7 @@ var state = {
   sort: 'new',
   editing: null,
   selected: {},
+  settings: { inboxDir: '', keywords: [] },
   loading: true
 };
 
@@ -77,10 +78,12 @@ function load() {
   return Promise.all([
     api('GET', url),
     api('GET', '/api/stats'),
-    api('GET', '/api/health')
+    api('GET', '/api/health'),
+    api('GET', '/api/settings')
   ]).then(function (res) {
     state.cards = res[0].cards || [];
     state.stats = res[1];
+    state.settings = res[3] || state.settings;
     state.loading = false;
     // 选择只保留当前列表里还在的卡片，避免误删被筛掉的
     var alive = {};
@@ -99,29 +102,46 @@ function load() {
   });
 }
 
-// ============ 工具栏 ============
-function renderToolbar() {
-  var chips = [{ k: '', label: '全部', n: state.stats.total }];
+// ============ 左侧栏 ============
+function renderSide() {
+  var st = state.stats;
+  var rows = [{ k: '', label: '全部', n: st.total }];
   Object.keys(STATUS).forEach(function (k) {
-    chips.push({ k: k, label: STATUS[k].label, n: state.stats.byStatus[k] || 0 });
+    rows.push({ k: k, label: STATUS[k].label, n: st.byStatus[k] || 0 });
   });
-
-  var statusHTML = chips.map(function (c) {
-    return '<button class="chip' + (state.status === c.k ? ' on' : '') + '" data-action="status" data-status="' + c.k + '">' +
-      '<span>' + c.label + '</span><span class="n">' + c.n + '</span></button>';
+  var statusHTML = rows.map(function (c) {
+    return '<button class="srow' + (state.status === c.k ? ' on' : '') + '" data-action="status" data-status="' + c.k + '">' +
+      '<span>' + c.label + '</span><b>' + c.n + '</b></button>';
   }).join('');
 
-  var tagKeys = Object.keys(state.stats.tags || {}).sort(function (a, b) {
-    return state.stats.tags[b] - state.stats.tags[a];
-  }).slice(0, 8);
+  var tagKeys = Object.keys(st.tags || {}).sort(function (a, b) { return st.tags[b] - st.tags[a]; }).slice(0, 14);
+  var tagsHTML = tagKeys.length
+    ? tagKeys.map(function (t) {
+        return '<button class="chip' + (state.tag === t ? ' on' : '') + '" data-action="tag" data-tag="' + esc(t) + '" style="font-size:12.5px;padding:3px 9px">' +
+          '<span>' + esc(t) + '</span><span class="n">' + st.tags[t] + '</span></button>';
+      }).join('')
+    : '<span class="tags-empty">还没有标签</span>';
 
-  var tagHTML = tagKeys.map(function (t) {
-    return '<button class="chip' + (state.tag === t ? ' on' : '') + '" data-action="tag" data-tag="' + esc(t) + '">' +
-      '<span>' + esc(t) + '</span><span class="n">' + state.stats.tags[t] + '</span></button>';
-  }).join('');
+  var kws = state.settings.keywords || [];
+  var kwHTML = kws.length
+    ? kws.map(function (k) {
+        return '<span class="kw">' + esc(k) + '<i data-action="kw-del" data-kw="' + esc(k) + '" title="移除">×</i></span>';
+      }).join('')
+    : '<span class="kw empty">还没设，点「编辑」加点方向</span>';
 
-  document.getElementById('toolbar').innerHTML =
-    statusHTML + '<span class="sep-dot"></span>' + tagHTML +
+  document.getElementById('side').innerHTML =
+    '<div class="side-block"><h4>状态</h4><div class="statuslist">' + statusHTML + '</div></div>' +
+    '<div class="side-block"><h4>标签</h4><div class="kwrap">' + tagsHTML + '</div></div>' +
+    '<div class="side-block"><h4>关注关键词<button class="mini" data-action="kw-edit">编辑</button></h4>' +
+      '<div class="kwrap">' + kwHTML + '</div>' +
+      '<p class="side-hint">AI 抓取时按这些方向挑内容</p></div>' +
+    '<div class="side-block"><h4>接收目录<button class="mini" data-action="edit-inbox">修改</button></h4>' +
+      '<div class="side-path">' + esc(state.settings.inboxDir || '') + '</div></div>';
+}
+
+function renderHead() {
+  document.getElementById('mhead').innerHTML =
+    '<span class="count">' + state.cards.length + ' 张' + (state.q || state.status || state.tag ? '（筛选后）' : '') + '</span>' +
     '<div class="sortwrap">' +
       '<button class="' + (state.sort === 'new' ? 'on' : '') + '" data-action="sort" data-sort="new"><span>最新</span></button>' +
       '<button class="' + (state.sort === 'hot' ? 'on' : '') + '" data-action="sort" data-sort="hot"><span>热度</span></button>' +
@@ -160,7 +180,8 @@ function cardHTML(c) {
 }
 
 function render() {
-  renderToolbar();
+  renderSide();
+  renderHead();
   var list = state.cards.slice();
   if (state.sort === 'hot') list.sort(function (a, b) { return (b.score || 0) - (a.score || 0); });
 
@@ -349,6 +370,76 @@ function doImport() {
 
 function closeModal() { document.getElementById('modalRoot').innerHTML = ''; }
 
+// ============ 设置：关键词 / 接收目录 ============
+function saveSettings(payload) {
+  return api('PATCH', '/api/settings', payload).then(function (d) {
+    state.settings = {
+      inboxDir: d.inboxDir || '',
+      inboxCustom: d.inboxCustom || '',
+      defaultInbox: d.defaultInbox || '',
+      keywords: d.keywords || []
+    };
+    closeModal();
+    render();
+    return d;
+  });
+}
+
+function openKeywords() {
+  var kws = (state.settings.keywords || []).join('\n');
+  document.getElementById('modalRoot').innerHTML =
+    '<div class="overlay" data-action="close-modal">' +
+      '<div class="modal" data-stop="1">' +
+        '<h2>关注关键词</h2>' +
+        '<p class="hint">一行一个。这些词会写进「AI 抓取」的提示词里，让 AI 照这些方向去找内容。写具体点比写宽泛词有用，比如「给宠物医院的软件」比「宠物」命中率高。</p>' +
+        '<div class="field"><label>关键词</label><textarea id="kwText" rows="9" placeholder="给宠物医院的软件\n小商家的对账工具\nSaaS 定价策略">' + esc(kws) + '</textarea></div>' +
+        '<div class="modal-foot">' +
+          '<button class="btn btn-ghost" data-action="close-modal"><span>取消</span></button>' +
+          '<button class="btn btn-accent" data-action="kw-save"><span>保存</span></button>' +
+        '</div>' +
+      '</div>' +
+    '</div>';
+  setTimeout(function () { var t = document.getElementById('kwText'); if (t) t.focus(); }, 120);
+}
+
+function saveKeywords() {
+  var raw = document.getElementById('kwText').value || '';
+  var list = raw.split(/[\n]+/).map(function (x) { return x.trim(); }).filter(Boolean);
+  saveSettings({ keywords: list }).then(function () {
+    toast(list.length ? '已保存 ' + list.length + ' 个关键词' : '已清空关键词');
+  }).catch(function (e) { toast(e.message, true); });
+}
+
+function openInbox() {
+  var cur = state.settings.inboxCustom || state.settings.inboxDir || '';
+  document.getElementById('modalRoot').innerHTML =
+    '<div class="overlay" data-action="close-modal">' +
+      '<div class="modal" data-stop="1">' +
+        '<h2>接收目录</h2>' +
+        '<p class="hint">AI 和脚本把 JSON 丢进这个目录就会被收走。软件启动时先扫一遍，之后随时发现随时入库，处理成功即删除文件。可以用 <code>~</code> 开头，目录不存在会自动创建。</p>' +
+        '<div class="field"><label>目录路径</label><input id="inboxPathInput" value="' + esc(cur) + '" placeholder="~/Cluewell/inbox"></div>' +
+        '<p class="hint" style="margin:8px 0 0">默认位置：' + esc(state.settings.defaultInbox || '') + '</p>' +
+        '<div class="modal-foot">' +
+          '<button class="btn btn-ghost" data-action="inbox-reset"><span>恢复默认</span></button>' +
+          '<button class="btn btn-accent" data-action="inbox-save"><span>保存</span></button>' +
+        '</div>' +
+      '</div>' +
+    '</div>';
+  setTimeout(function () { var t = document.getElementById('inboxPathInput'); if (t) { t.focus(); t.select(); } }, 120);
+}
+
+function saveInbox() {
+  var v = (document.getElementById('inboxPathInput').value || '').trim();
+  saveSettings({ inboxDir: v }).then(function (d) {
+    toast(d.dirChanged ? '已切换接收目录' : '已保存');
+  }).catch(function (e) { toast(e.message, true); });
+}
+
+function resetInbox() {
+  saveSettings({ inboxDir: '' }).then(function () { toast('已恢复默认目录'); })
+    .catch(function (e) { toast(e.message, true); });
+}
+
 // ============ 事件 ============
 document.addEventListener('click', function (e) {
   var el = e.target.closest('[data-action]');
@@ -373,6 +464,19 @@ document.addEventListener('click', function (e) {
   if (action === 'pickall') { e.stopPropagation(); pickAll(); return; }
   if (action === 'clearpick') { clearPick(); return; }
   if (action === 'batchdel') { batchDelete(); return; }
+  if (action === 'kw-edit') { openKeywords(); return; }
+  if (action === 'kw-save') { saveKeywords(); return; }
+  if (action === 'kw-del') {
+    e.stopPropagation();
+    var kw = el.getAttribute('data-kw');
+    var rest = (state.settings.keywords || []).filter(function (x) { return x !== kw; });
+    saveSettings({ keywords: rest }).then(function () { toast('已移除「' + kw + '」'); })
+      .catch(function (err) { toast(err.message, true); });
+    return;
+  }
+  if (action === 'edit-inbox') { openInbox(); return; }
+  if (action === 'inbox-save') { saveInbox(); return; }
+  if (action === 'inbox-reset') { resetInbox(); return; }
   if (action === 'save') { saveCard(); return; }
   if (action === 'close-drawer') { closeDrawer(); return; }
   if (action === 'import') { openImport(); return; }

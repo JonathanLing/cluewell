@@ -29,11 +29,17 @@ curl -fsSL https://raw.githubusercontent.com/JonathanLing/cluewell/main/install.
 
 状态流转：待看 → 评估中 → 跟进中 → 已落地／已放弃。
 
+左侧是导航栏：**状态筛选**（全部／待看／评估中／跟进中／已落地／已放弃，带数量）、标签、**关注关键词**、**接收目录**。
+
+右侧是卡片列表，右上角可切「最新／热度」。
+
 **批量操作**：每张卡片左上角有勾选框，勾一张后底部会浮出操作条，可以「全选当前筛选结果 / 取消 / 删除」。`⌘A`（Windows 为 `Ctrl+A`）全选当前列表，`Esc` 取消选择。也可以直接调接口 `POST /api/cards/batch-delete`，传 `ids` 数组或 `status`。
+
+**关注关键词**：在左侧「关注关键词 → 编辑」里一行一个写下来，AI 抓取生成的提示词会带上它们，让 AI 照这些方向去找内容。
 
 ## 让 AI 每天帮你收集
 
-所有 AI 统一走**同一个接收目录**：
+所有 AI 统一走**同一个接收目录**（默认 `~/.cluewell/inbox/`，可在左侧「接收目录 → 修改」改成任意路径，支持 `~` 开头，改完立即重新监听）：
 
 ```
 ~/.cluewell/inbox/          Windows: C:\Users\你的名字\.cluewell\inbox\
@@ -83,7 +89,7 @@ curl -X POST http://127.0.0.1:7788/api/cards/batch-delete \
 curl http://127.0.0.1:7788/api/inbox
 ```
 
-其余端点：`/api/health`、`/api/stats`、`/api/cards`（可按 `q` / `status` / `tag` / `sourceUrl` 过滤）、`/api/cards/:id`（GET/PATCH/DELETE）、`/api/tags`、`/api/statuses`、`/api/guide`、`/api/export`。
+其余端点：`/api/health`、`/api/stats`、`/api/cards`（可按 `q` / `status` / `tag` / `sourceUrl` 过滤）、`/api/cards/:id`（GET/PATCH/DELETE）、`/api/tags`、`/api/statuses`、`/api/settings`（GET/PATCH：接收目录与关键词）、`/api/guide`、`/api/export`。
 完整字段表和示例在应用内「API 文档」，或浏览器打开 `http://127.0.0.1:7788/docs`。
 
 ## 数据在哪

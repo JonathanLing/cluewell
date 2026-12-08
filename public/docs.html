@@ -98,8 +98,19 @@
     <p class="desc">接收目录的绝对路径、当前待处理的文件、上一次接收的结果（文件名 / 新增 / 跳过）。</p>
   </div>
   <div class="ep">
+    <div class="ep-head"><span class="m get">GET</span><span class="path">/api/settings</span></div>
+    <p class="desc">接收目录（含自定义值、默认值）与关注关键词。</p>
+  </div>
+  <div class="ep">
+    <div class="ep-head"><span class="m patch">PATCH</span><span class="path">/api/settings</span></div>
+    <p class="desc">改接收目录 <code>inboxDir</code>（传空字符串恢复默认，支持 <code>~</code> 开头，会自动创建并重新监听）或关注关键词 <code>keywords</code>（数组）。关键词会进「AI 抓取」的提示词。</p>
+    <pre>curl -X PATCH http://127.0.0.1:7788/api/settings \
+  -H "Content-Type: application/json" \
+  -d '{"inboxDir":"~/Cluewell/inbox","keywords":["给宠物医院的软件","小商家对账"]}'</pre>
+  </div>
+  <div class="ep">
     <div class="ep-head"><span class="m post">POST</span><span class="path">~/.cluewell/inbox/*.json</span></div>
-    <p class="desc"><b>推荐的写入方式。</b>把 JSON 文件丢进这个目录：<b>Cluewell 启动时会先扫一遍</b>，运行中再变化也会即刻处理（另有 4 秒兜底轮询）。入库按 <code>sourceUrl</code> 与 <code>title</code> 去重，<b>处理成功就把文件删掉</b>；解析失败的会改名成 <code>error-时间戳-原文件名</code> 留在目录里，不会反复重试。</p>
+    <p class="desc"><b>推荐的写入方式。</b>把 JSON 文件丢进接收目录（默认 <code>~/.cluewell/inbox/</code>，可在主界面左侧「接收目录」改成任意路径）：<b>Cluewell 启动时会先扫一遍</b>，运行中再变化也会即刻处理（另有 4 秒兜底轮询）。入库按 <code>sourceUrl</code> 与 <code>title</code> 去重，<b>处理成功就把文件删掉</b>；解析失败的会改名成 <code>error-时间戳-原文件名</code> 留在目录里，不会反复重试。</p>
     <pre>{"cards": [{"title": "A", "sourceUrl": "https://reddit.com/x"}]}</pre>
   </div>
 
