@@ -5,7 +5,7 @@
 
 同一套代码可以打出 macOS、Windows、Linux 三个版本。
 
-> **⬇️ [下载 Cluewell 1.2.0](https://github.com/JonathanLing/cluewell/releases/latest)** — macOS（Apple 芯片 / Intel）· Windows（安装版 / 免安装）· Linux
+> **⬇️ [下载 Cluewell 1.2.1](https://github.com/JonathanLing/cluewell/releases/latest)** — macOS（Apple 芯片 / Intel）· Windows（安装版 / 免安装）· Linux
 
 ## 下载
 
@@ -13,11 +13,11 @@
 
 | 平台 | 直接下载 | 说明 |
 | --- | --- | --- |
-| macOS（Apple 芯片） | [Cluewell-1.2.0-mac-arm64.dmg](https://github.com/JonathanLing/cluewell/releases/download/v1.2.0/Cluewell-1.2.0-mac-arm64.dmg) | 打开后把 Cluewell 拖进 Applications |
-| macOS（Intel） | [Cluewell-1.2.0-mac-x64.dmg](https://github.com/JonathanLing/cluewell/releases/download/v1.2.0/Cluewell-1.2.0-mac-x64.dmg) | 同上 |
-| Windows 64 位 | [Cluewell-1.2.0-win-x64-setup.exe](https://github.com/JonathanLing/cluewell/releases/download/v1.2.0/Cluewell-1.2.0-win-x64-setup.exe) | 安装版，可选安装目录、建桌面快捷方式 |
-| Windows 免安装 | [Cluewell-1.2.0-win-x64-portable.exe](https://github.com/JonathanLing/cluewell/releases/download/v1.2.0/Cluewell-1.2.0-win-x64-portable.exe) | 单文件，双击即用，可放 U 盘 |
-| Linux | [Cluewell-1.2.0-linux-x86_64.AppImage](https://github.com/JonathanLing/cluewell/releases/download/v1.2.0/Cluewell-1.2.0-linux-x86_64.AppImage) | `chmod +x` 后直接运行 |
+| macOS（Apple 芯片） | [Cluewell-1.2.1-mac-arm64.dmg](https://github.com/JonathanLing/cluewell/releases/download/v1.2.1/Cluewell-1.2.1-mac-arm64.dmg) | 打开后把 Cluewell 拖进 Applications |
+| macOS（Intel） | [Cluewell-1.2.1-mac-x64.dmg](https://github.com/JonathanLing/cluewell/releases/download/v1.2.1/Cluewell-1.2.1-mac-x64.dmg) | 同上 |
+| Windows 64 位 | [Cluewell-1.2.1-win-x64-setup.exe](https://github.com/JonathanLing/cluewell/releases/download/v1.2.1/Cluewell-1.2.1-win-x64-setup.exe) | 安装版，可选安装目录、建桌面快捷方式 |
+| Windows 免安装 | [Cluewell-1.2.1-win-x64-portable.exe](https://github.com/JonathanLing/cluewell/releases/download/v1.2.1/Cluewell-1.2.1-win-x64-portable.exe) | 单文件，双击即用，可放 U 盘 |
+| Linux | [Cluewell-1.2.1-linux-x86_64.AppImage](https://github.com/JonathanLing/cluewell/releases/download/v1.2.1/Cluewell-1.2.1-linux-x86_64.AppImage) | `chmod +x` 后直接运行 |
 
 macOS 用户可以一行装（会自动取最新 Release 并放进 `/Applications`）：
 
@@ -25,7 +25,12 @@ macOS 用户可以一行装（会自动取最新 Release 并放进 `/Application
 curl -fsSL https://raw.githubusercontent.com/JonathanLing/cluewell/main/install.sh | bash
 ```
 
-> 安装包没有做代码签名（没有买证书）。macOS 首次打开如果提示「无法验证开发者」，右键点图标 → 打开；Windows 如果弹 SmartScreen，点「更多信息 → 仍要运行」。
+> **macOS 提示「已损坏」或「无法验证开发者」**：安装包做过 ad-hoc 签名（免费方案），但没有 Apple 开发者证书，所以首次打开仍可能被系统拦住。任选一种：
+> - 右键点 Cluewell 图标 → 打开（多数情况到此就好了）
+> - 还是被拦，执行一次：`xattr -dr com.apple.quarantine /Applications/Cluewell.app`
+> - 或者用上面的一行安装脚本，它会自动把隔离标记清掉
+>
+> Windows 如果弹 SmartScreen，点「更多信息 → 仍要运行」。
 
 ## 功能介绍
 
