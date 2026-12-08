@@ -21,7 +21,7 @@ fi
 
 echo "→ 查找最新版本…"
 API="https://api.github.com/repos/$REPO/releases/latest"
-URL="$(curl -fsSL "$API" | grep -o "https://[^\"]*${PATTERN}" | head -1)"
+URL="$(curl -fsSL "$API" | grep -o "https://[^\"]*${PATTERN}\"" | head -1 | tr -d '"')"
 
 if [ -z "$URL" ]; then
   echo "没找到 ${PATTERN} 的安装包，去 https://github.com/$REPO/releases 手动下载吧。"

@@ -5,6 +5,8 @@
 
 同一套代码可以打出 macOS、Windows、Linux 三个版本。
 
+> **⬇️ [下载 Cluewell 1.2.0](https://github.com/JonathanLing/cluewell/releases/latest)** — macOS（Apple 芯片 / Intel）· Windows（安装版 / 免安装）· Linux
+
 ## 下载
 
 最新版见 [Releases](https://github.com/JonathanLing/cluewell/releases/latest)，点 Assets 里的文件即可下载；也可以直接用下面的直链：
