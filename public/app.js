@@ -95,6 +95,7 @@ function load() {
     document.getElementById('dataPath').textContent = res[2].inboxDir || res[2].dataFile || '';
     document.getElementById('dataPath').title = (res[2].inboxDir || '') + (res[2].lastIntake ? '  ·  上次接收 ' + res[2].lastIntake.file + ' +' + res[2].lastIntake.created : '');
     render();
+    openFromHash();
   }).catch(function (e) {
     state.loading = false;
     toast(e.message, true);
@@ -254,22 +255,115 @@ function batchDelete() {
   }).catch(function (e) { toast(e.message, true); });
 }
 
-// ============ 抽屉 ============
-function openDrawer(card) {
-  state.editing = card ? Object.assign({}, card) : {
-    id: null, title: '', summary: '', takeaway: '', source: '', sourceUrl: '',
-    tags: [], score: 0, status: 'inbox', note: ''
-  };
+// ============ 抽屉（只读 / 编辑 两个状态） ============
+// 支持 #card-<id> 直接打开某张卡（只读），#card-<id>/edit 打开编辑态
+function openFromHash() {
+  var m = String(location.hash || '').match(/^#card-(\d+)(\/edit)?$/);
+  if (!m) return;
+  var c = state.cards.filter(function (x) { return String(x.id) === m[1]; })[0];
+  if (c) openDrawer(c, m[2] ? 'edit' : 'read');
+}
+
+var BLANK_CARD = {
+  id: null, title: '', summary: '', takeaway: '', source: '', sourceUrl: '',
+  tags: [], score: 0, status: 'inbox', note: ''
+};
+var X_SVG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+
+function openDrawer(card, mode) {
+  state.editing = card ? Object.assign({}, card) : Object.assign({}, BLANK_CARD);
+  state.drawerMode = mode || (card ? 'read' : 'edit');
+  renderDrawer();
+  document.getElementById('mask').classList.add('open');
+  if (state.drawerMode === 'edit') focusTitle();
+}
+
+function focusTitle() {
+  setTimeout(function () {
+    var t = document.getElementById('f_title');
+    if (t) { t.focus(); t.select(); }
+  }, 140);
+}
+
+function renderDrawer() {
+  var el = document.getElementById('drawer');
   var c = state.editing;
-  var isNew = !c.id;
-  document.getElementById('drawer').innerHTML =
-    '<div class="drawer-head">' +
-      '<h2>' + (isNew ? '新建卡片' : '编辑卡片') + '</h2>' +
-      '<button class="iconbtn" data-action="close-drawer" title="关闭">' +
-        '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>' +
-      '</button>' +
+  if (!c) return;
+  var read = state.drawerMode !== 'edit';
+  el.className = 'drawer open ' + (read ? 'read' : 'editing');
+  el.innerHTML = read ? readHTML(c) : editHTML(c);
+}
+
+function cancelEdit() {
+  var c = state.editing;
+  if (c && c.id) {
+    var orig = state.cards.filter(function (x) { return String(x.id) === String(c.id); })[0];
+    state.editing = orig ? Object.assign({}, orig) : c;
+    state.drawerMode = 'read';
+    renderDrawer();
+  } else {
+    closeDrawer();
+  }
+}
+
+function blk(label, val, cls) {
+  var has = val && String(val).trim();
+  return '<section class="blk"><h4>' + label + '</h4>' +
+    '<p' + (cls ? ' class="' + cls + '"' : '') + '>' +
+    (has ? esc(val) : '<span class="none">还没有内容</span>') + '</p></section>';
+}
+
+function hostOf(u) {
+  try {
+    return String(u).replace(/^https?:\/\//, '').replace(/\/$/, '');
+  } catch (e) {
+    return String(u || '');
+  }
+}
+
+function readHTML(c) {
+  var st = STATUS[c.status] || STATUS.inbox;
+  var tags = (c.tags || []).map(function (t) {
+    return '<span class="tag" style="' + tagStyle(t) + '">' + esc(t) + '</span>';
+  }).join('');
+
+  var meta = [];
+  if (c.source) meta.push('<span>' + esc(c.source) + '</span>');
+  if (c.score) meta.push('<span class="heat"><span>▲</span><span>' + fmtScore(c.score) + '</span></span>');
+  if (c.createdAt) meta.push('<span>' + fmtDate(c.createdAt) + '</span>');
+  if (c.updatedAt) meta.push('<span>改于 ' + fmtDate(c.updatedAt) + '</span>');
+
+  return '<div class="drawer-head">' +
+      '<span class="badge" style="background:' + st.bg + ';color:' + st.color + '">' + st.label + '</span>' +
+      '<span class="mode">只读</span>' +
+      '<span class="grow"></span>' +
+      '<button class="iconbtn" data-action="close-drawer" title="关闭">' + X_SVG + '</button>' +
     '</div>' +
-    '<div class="drawer-body">' +
+    '<div class="drawer-body read">' +
+      '<h1 class="dtitle">' + esc(c.title || '未命名') + '</h1>' +
+      (meta.length ? '<div class="dmeta">' + meta.join('<span class="dot"></span>') + '</div>' : '') +
+      (tags ? '<div class="tags">' + tags + '</div>' : '') +
+      blk('摘要', c.summary) +
+      blk('为什么值得做', c.takeaway, 'quote') +
+      blk('我的备注', c.note) +
+      (c.sourceUrl
+        ? '<section class="blk"><h4>原帖</h4><p class="dlink"><a href="' + esc(c.sourceUrl) + '" target="_blank" rel="noopener"><span class="dlink-go">打开原帖 ↗</span><span class="dlink-url">' + esc(hostOf(c.sourceUrl)) + '</span></a></p></section>'
+        : '') +
+    '</div>' +
+    '<div class="drawer-foot read">' +
+      '<button class="btn btn-primary" data-action="edit-card" style="flex:1"><span>编辑</span></button>' +
+      '<button class="btn btn-ghost" data-action="del" data-id="' + c.id + '"><span>删除</span></button>' +
+    '</div>';
+}
+
+function editHTML(c) {
+  var isNew = !c.id;
+  return '<div class="drawer-head">' +
+      '<h2>' + (isNew ? '新建卡片' : '编辑卡片') + '</h2>' +
+      '<span class="mode edit">编辑中</span>' +
+      '<button class="iconbtn" data-action="close-drawer" title="关闭">' + X_SVG + '</button>' +
+    '</div>' +
+    '<div class="drawer-body edit">' +
       '<div class="field"><label>标题</label><input id="f_title" value="' + esc(c.title) + '" placeholder="一句话说清这个商机是什么"></div>' +
       '<div class="row2">' +
         '<div class="field"><label>来源</label><input id="f_source" value="' + esc(c.source) + '" placeholder="r/SideProject"></div>' +
@@ -291,11 +385,9 @@ function openDrawer(card) {
     '</div>' +
     '<div class="drawer-foot">' +
       '<button class="btn btn-primary" data-action="save" style="flex:1"><span>保存</span></button>' +
+      (isNew ? '' : '<button class="btn btn-ghost" data-action="cancel-edit"><span>取消</span></button>') +
       (isNew ? '' : '<button class="btn btn-ghost" data-action="del" data-id="' + c.id + '"><span>删除</span></button>') +
     '</div>';
-  document.getElementById('mask').classList.add('open');
-  document.getElementById('drawer').classList.add('open');
-  setTimeout(function () { var t = document.getElementById('f_title'); if (t) t.focus(); }, 120);
 }
 
 function closeDrawer() {
@@ -322,11 +414,16 @@ function saveCard() {
   var data = collectForm();
   if (!data.title) { toast('标题不能为空', true); document.getElementById('f_title').focus(); return; }
   var isNew = !state.editing.id;
-  var p = isNew ? api('POST', '/api/cards', data) : api('PATCH', '/api/cards/' + state.editing.id, data);
-  p.then(function () {
+  var editingId = state.editing.id;
+  var p = isNew ? api('POST', '/api/cards', data) : api('PATCH', '/api/cards/' + editingId, data);
+  p.then(function (d) {
     toast(isNew ? '已创建' : '已保存');
-    closeDrawer();
-    return load();
+    var savedId = (d && (d.id || (d.card && d.card.id))) || editingId;
+    return load().then(function () {
+      // 存完回到只读视图，方便对着看，而不是直接关掉
+      var fresh = state.cards.filter(function (x) { return String(x.id) === String(savedId); })[0];
+      if (fresh) { openDrawer(fresh, 'read'); } else { closeDrawer(); }
+    });
   }).catch(function (e) { toast(e.message, true); });
 }
 
@@ -456,9 +553,11 @@ document.addEventListener('click', function (e) {
   if (action === 'edit') {
     e.stopPropagation();
     var c2 = state.cards.filter(function (x) { return String(x.id) === String(id); })[0];
-    if (c2) openDrawer(c2);
+    if (c2) openDrawer(c2, 'edit');
     return;
   }
+  if (action === 'edit-card') { state.drawerMode = 'edit'; renderDrawer(); focusTitle(); return; }
+  if (action === 'cancel-edit') { cancelEdit(); return; }
   if (action === 'del') { e.stopPropagation(); delCard(id); return; }
   if (action === 'pick') { e.stopPropagation(); pick(id); return; }
   if (action === 'pickall') { e.stopPropagation(); pickAll(); return; }
@@ -520,6 +619,8 @@ document.addEventListener('change', function (e) {
 
 document.addEventListener('keydown', function (e) {
   if (e.key === 'Escape') {
+    // 编辑中先退回只读，再按一次才关闭
+    if (state.drawerMode === 'edit' && state.editing && state.editing.id) { cancelEdit(); return; }
     closeModal(); closeDrawer();
     if (selCount()) clearPick();
   }
