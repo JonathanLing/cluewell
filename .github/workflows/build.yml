@@ -47,6 +47,8 @@ jobs:
             release/*.zip
             release/*.exe
             release/*.AppImage
+            release/latest*.yml
+            release/*.blockmap
 
   release:
     needs: build
