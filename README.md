@@ -1,4 +1,4 @@
-# Boon 桌面版（Electron）
+# Cluewell
 
 把 Reddit / 论坛里看到的点子存成卡片、按状态推进的一个本地小工具。
 **不登录、不上网、数据只在你自己的电脑上。**
@@ -9,29 +9,55 @@
 
 | 平台 | 文件 | 说明 |
 | --- | --- | --- |
-| macOS（Apple 芯片） | `Boon-1.0.0-mac-arm64.dmg` | 打开后把 Boon 拖进 Applications |
-| Windows 64 位 | `Boon-1.0.0-win-x64.exe` | 安装版，可选安装目录、建桌面快捷方式 |
-| Windows 免安装 | `Boon-1.0.0-win-x64-portable.exe` | 单文件，双击即用，可放 U 盘 |
+| macOS（Apple 芯片） | `Cluewell-1.2.0-mac-arm64.dmg` | 打开后把 Cluewell 拖进 Applications |
+| macOS（Intel） | `Cluewell-1.2.0-mac-x64.dmg` | 同上 |
+| Windows 64 位 | `Cluewell-1.2.0-win-x64-setup.exe` | 安装版，可选安装目录、建桌面快捷方式 |
+| Windows 免安装 | `Cluewell-1.2.0-win-x64-portable.exe` | 单文件，双击即用，可放 U 盘 |
+| Linux | `Cluewell-1.2.0-linux-x86_64.AppImage` | `chmod +x` 后直接运行 |
 
-> 这两个包没有做代码签名（没有花钱买证书）。macOS 首次打开如果提示「无法验证开发者」，右键点图标 → 打开；Windows 如果弹 SmartScreen，点「更多信息 → 仍要运行」。
+macOS 用户可以一行装（会自动取最新 Release 并放进 `/Applications`）：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/JonathanLing/cluewell/main/install.sh | bash
+```
+
+> 安装包没有做代码签名（没有买证书）。macOS 首次打开如果提示「无法验证开发者」，右键点图标 → 打开；Windows 如果弹 SmartScreen，点「更多信息 → 仍要运行」。
 
 ## 用起来
 
-打开就是一个窗口，里面是卡片列表：左侧色条表示状态，顶部可以搜标题/摘要/标签，也可以按状态、标签筛。右上角「新建卡片」「导入」「导出」「API 文档」。
+打开就是一个窗口，里面是卡片列表：左侧色条表示状态，顶部可以搜标题/摘要/标签，也可以按状态、标签筛。右上角「新建卡片」「导入」「导出」「AI 抓取」「API 文档」。
 
 状态流转：待看 → 评估中 → 跟进中 → 已落地／已放弃。
 
+**批量操作**：每张卡片左上角有勾选框，勾一张后底部会浮出操作条，可以「全选当前筛选结果 / 取消 / 删除」。`⌘A`（Windows 为 `Ctrl+A`）全选当前列表，`Esc` 取消选择。也可以直接调接口 `POST /api/cards/batch-delete`，传 `ids` 数组或 `status`。
+
 ## 让 AI 每天帮你收集
 
-应用右上角「AI 抓取」页会按你当前端口和已有标签，现生成一段提示词，分三种交付方式：
+所有 AI 统一走**同一个接收目录**：
+
+```
+~/.cluewell/inbox/          Windows: C:\Users\你的名字\.cluewell\inbox\
+```
+
+把 JSON 文件丢进去即可。**软件启动时会先扫一遍这个目录**，运行期间再放进去也会立刻被处理（另有 4 秒兜底轮询）。入库按 `sourceUrl` 与 `title` 去重，**处理成功就把文件删掉**，不需要你清理；解析失败的文件会改名成 `error-时间戳-原文件名` 留在原地，不会反复重试。
+
+格式就两种，随便哪种都行：
+
+```json
+{"cards": [{"title": "给宠物医院做排队叫号", "sourceUrl": "https://reddit.com/x"}]}
+```
+
+```json
+[{"title": "给宠物医院做排队叫号", "sourceUrl": "https://reddit.com/x"}]
+```
+
+应用右上角「AI 抓取」页会按你当前的接收目录、端口和已有标签现生成提示词：
 
 | 工具 | 方式 | 说明 |
 | --- | --- | --- |
-| Claude Code / Cursor Agent | 全自动 | 本机进程能访问 `127.0.0.1`，抓完直接 POST 进库，配 crontab 每天跑 |
-| WorkBuddy（桌面版） | 半自动 | 把 JSON 写进 `~/.cluewell/inbox/`，Cluewell 自动收走 |
-| 豆包 / 云端定时任务 | 手动 | 云端够不到本机端口，让它输出 JSON，粘进「导入」 |
-
-写入默认去重（`sourceUrl` 或 `title` 相同即跳过），所以定时任务反复跑不会堆重复卡片，接口会返回 `imported` / `skipped`。
+| Claude Code / Cursor Agent / 任意脚本 | 全自动 | 本机能写文件，直接写 `~/.cluewell/inbox/当天日期.json`，配 crontab 每天跑 |
+| WorkBuddy（桌面版） | 全自动 | 同上，写文件即可 |
+| 豆包 / 云端定时任务 | 手动 | 云端写不到本机目录，让它只输出 JSON，存成 `.json` 丢进接收目录，或粘进「导入」 |
 
 ## 接口
 
@@ -43,24 +69,30 @@ curl -X POST http://127.0.0.1:7788/api/cards \
   -H "Content-Type: application/json" \
   -d '{"title":"给宠物医院做排队叫号","source":"r/smallbusiness","tags":"工具,实体"}'
 
-# 批量导入
+# 批量导入（默认去重，返回 imported / skipped）
 curl -X POST http://127.0.0.1:7788/api/import \
   -H "Content-Type: application/json" \
   -d '{"cards":[{"title":"点子 A"},{"title":"点子 B"}]}'
 
-# 按状态查
-curl "http://127.0.0.1:7788/api/cards?status=reviewing"
+# 批量删除
+curl -X POST http://127.0.0.1:7788/api/cards/batch-delete \
+  -H "Content-Type: application/json" \
+  -d '{"ids":[3,7,12]}'
+
+# 接收目录在哪、有没有待处理的文件
+curl http://127.0.0.1:7788/api/inbox
 ```
 
-其余端点：`/api/health`、`/api/stats`、`/api/cards/:id`（GET/PATCH/DELETE）、`/api/tags`、`/api/export`。
+其余端点：`/api/health`、`/api/stats`、`/api/cards`（可按 `q` / `status` / `tag` / `sourceUrl` 过滤）、`/api/cards/:id`（GET/PATCH/DELETE）、`/api/tags`、`/api/statuses`、`/api/guide`、`/api/export`。
 完整字段表和示例在应用内「API 文档」，或浏览器打开 `http://127.0.0.1:7788/docs`。
 
 ## 数据在哪
 
-`~/.boon/boon.json`（Windows：`C:\Users\你的名字\.boon\boon.json`）。
+`~/.cluewell/cluewell.json`（Windows：`C:\Users\你的名字\.cluewell\cluewell.json`），接收目录是它旁边的 `inbox/`。
 
 - **备份**：复制这一个文件。
 - **迁移**：拷到新机器同一位置。
+- **从旧版升级**：如果之前用的是 Boon，首次启动会自动把 `~/.boon/boon.json` 迁过来。
 - **和命令行版共用**：桌面版和 `node server.js` 读的是同一份数据，可以随时切换。
 
 菜单「文件 → 打开数据文件夹」直达。
@@ -69,7 +101,7 @@ curl "http://127.0.0.1:7788/api/cards?status=reviewing"
 
 ```bash
 npm install
-npm run dist:mac     # 出 dmg + zip（Apple 芯片）
+npm run dist:mac     # 出 dmg + zip
 npm run dist:win     # 出 NSIS 安装包 + portable（可在这台 mac 上直接打）
 npm run dist:linux   # 出 AppImage
 ```
@@ -83,13 +115,16 @@ export ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/
 export ELECTRON_BUILDER_BINARIES_MIRROR=https://npmmirror.com/mirrors/electron-builder-binaries/
 ```
 
+推一个 `v*` tag 就会触发 GitHub Actions 打三平台并在 Release 里发布产物。
+
 ## 结构
 
 ```
 main.js              主进程：起服务、建窗口、原生菜单、外链走系统浏览器
-server.js            内置 HTTP 服务（零依赖）：REST API + 静态托管 + JSON 存储
+server.js            内置 HTTP 服务（零依赖）：REST API + 接收目录监听 + 静态托管 + JSON 存储
 public/index.html    卡片管理界面
 public/app.js        前端逻辑
+public/collect.html  AI 抓取提示词生成页
 public/docs.html     API 文档页
 build/               三平台图标
 ```

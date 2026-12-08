@@ -77,8 +77,8 @@
 <div class="wrap">
   <h1>让 AI 每天帮你捡线索</h1>
   <p class="lead">
-    Cluewell 自带接口和投递目录，所以任何 AI 工具都能往里写数据 —— 选一个你手边有的，把下面这段提示词交给它，
-    让它在固定时间自己跑。
+    Cluewell 有一个固定的「接收目录」，谁都能往里扔一个 JSON 文件 —— 软件启动时先扫一遍，之后随时发现随时收，收完就把文件删掉。
+    选一个你手边有的 AI，把下面这段提示词交给它，让它在固定时间自己跑。
   </p>
 
   <div class="tabs" id="tabs"></div>
@@ -112,28 +112,28 @@ const TOOLS = [
     key: 'doubao',
     name: '豆包',
     mode: 'paste',
-    desc: '豆包的定时任务跑在云端，够不到你电脑上的 127.0.0.1，所以让它输出 JSON，你粘进 Cluewell 的「导入」里最快。',
-    warn: '云端的定时任务无法直连本机接口，这是网络位置决定的，不是权限问题。',
+    desc: '豆包的定时任务跑在云端，够不到你电脑上的接收目录，所以让它只输出一段 JSON —— 你存成 .json 丢进接收目录，或者粘进 Cluewell 的「导入」，效果一样。',
+    warn: '云端任务无法直接写你本机的文件夹，这是运行位置决定的，不是权限问题。',
     sched: `<p class="note" style="margin-top:0">1. 豆包 App → 左侧「定时任务」→ 新建任务</p>
 <p class="note">2. 时间设成每天 9:00，执行方式选自动</p>
 <p class="note">3. 把上面的提示词整段粘进去保存</p>
-<p class="note">4. 每天收到结果后，复制那段 JSON → 回到 Cluewell 点「导入」→ 粘贴 → 确认</p>`
+<p class="note">4. 收到结果后，把那一段 JSON 存成 <code>2026-12-09.json</code> 拖进接收目录；懒得存文件就复制粘贴到「导入」里</p>`
   },
   {
     key: 'workbuddy',
     name: 'WorkBuddy',
     mode: 'file',
-    desc: '桌面版能读写本机文件，所以让它把结果丢进投递目录，Cluewell 会自动收走 —— 不用管接口，也不用复制粘贴。',
+    desc: '桌面版能读写本机文件，让它把结果直接写成文件丢进接收目录 —— 不用管接口、不用复制粘贴，Cluewell 会自己收走。',
     warn: '如果你的 WorkBuddy 是网页版/云端任务，改用「豆包」那一栏的粘贴方式。',
     sched: `<p class="note" style="margin-top:0">1. 在 WorkBuddy 里建一个每天 9:00 的定时任务</p>
 <p class="note">2. 提示词整段粘贴，保存</p>
-<p class="note">3. 它写进 <code>~/.cluewell/inbox/</code> 的 JSON 会在 4 秒内被 Cluewell 收走，处理完自动挪到 <code>imported/</code></p>`
+<p class="note">3. 它往接收目录写的 JSON 会被立刻收走，入库后<b>文件自动删除</b>；文件名重复也无所谓</p>`
   },
   {
     key: 'claude',
     name: 'Claude Code',
-    mode: 'local',
-    desc: '本机命令行 AI，能直接访问 127.0.0.1，最适合做全自动流水线：抓完直接 POST 进库。',
+    mode: 'file',
+    desc: '本机命令行 AI，能读写你的文件系统。推荐让它写文件到接收目录，比调接口少一步鉴权、也不受端口变化影响。',
     warn: '',
     sched: `<p class="note" style="margin-top:0">把提示词存成一个文件，然后用 crontab 每天跑：</p>
 <pre>mkdir -p ~/cluewell-jobs
@@ -141,14 +141,14 @@ const TOOLS = [
 
 crontab -e
 # 加入这一行（每天 9:00）
-0 9 * * * cd ~ && claude -p "$(cat ~/cluewell-jobs/daily.md)" --allowedTools "WebFetch,Bash(curl:*),Read,Write" >> ~/cluewell-jobs/run.log 2>&1</pre>
+0 9 * * * cd ~ && claude -p "$(cat ~/cluewell-jobs/daily.md)" --allowedTools "WebFetch,Read,Write" >> ~/cluewell-jobs/run.log 2>&1</pre>
 <p class="note">想立刻试一次，就直接在终端跑那行 <code>claude -p ...</code>。</p>`
   },
   {
     key: 'cursor',
     name: 'Cursor',
-    mode: 'local',
-    desc: 'Cursor 的命令行 agent 同样跑在本机，能直接调接口。用 cron 或 macOS 的 launchd 定时都行。',
+    mode: 'file',
+    desc: 'Cursor 的命令行 agent 同样跑在本机，写文件到接收目录就行。用 cron 或 macOS 的 launchd 定时都可以。',
     warn: '',
     sched: `<p class="note" style="margin-top:0">用 Cursor 的命令行 agent 配合 cron：</p>
 <pre>mkdir -p ~/cluewell-jobs
@@ -161,11 +161,11 @@ crontab -e
   {
     key: 'cron',
     name: '任意脚本',
-    mode: 'local',
-    desc: '不依赖 AI 客户端：任何能发 HTTP 请求的东西（Python 爬虫、Node 脚本、n8n、快捷指令）都能往接口里灌。',
+    mode: 'file',
+    desc: '不依赖 AI 客户端：任何能写文件的程序（Python 爬虫、Node 脚本、n8n、快捷指令）都能往接收目录里灌，也可以用 HTTP 接口。',
     warn: '',
     sched: `<p class="note" style="margin-top:0">最小可跑的脚本骨架：</p>
-<pre>import json, urllib.request
+<pre>import json, os, pathlib, datetime
 
 cards = [{
     "title": "给宠物医院做排队叫号",
@@ -177,12 +177,12 @@ cards = [{
     "score": 120
 }]
 
-req = urllib.request.Request(
-    "http://127.0.0.1:7788/api/import",
-    data=json.dumps({"dedupe": True, "cards": cards}).encode(),
-    headers={"Content-Type": "application/json"})
-print(urllib.request.urlopen(req).read().decode())</pre>
-<p class="note">存成 <code>collect.py</code>，然后 <code>0 9 * * * python3 ~/collect.py</code>。</p>`
+inbox = pathlib.Path(os.path.expanduser("~/.cluewell/inbox"))
+inbox.mkdir(parents=True, exist_ok=True)
+name = datetime.date.today().isoformat() + ".json"
+(inbox / name).write_text(json.dumps({"cards": cards}, ensure_ascii=False), encoding="utf-8")
+print("写入", inbox / name)</pre>
+<p class="note">存成 <code>collect.py</code>，然后 <code>0 9 * * * python3 ~/collect.py</code>。要去重、要返回值，用接口 <code>POST /api/import</code> 也行。</p>`
   }
 ];
 
@@ -190,41 +190,27 @@ let guide = { base: 'http://127.0.0.1:7788', tags: [] };
 let current = TOOLS[0];
 
 function modeBlock(mode) {
-  const base = guide.base;
-  if (mode === 'local') {
-    return `直接调用本机接口，服务已经在跑，不需要额外启动任何东西。
-
-POST ${base}/api/import
-Content-Type: application/json
-
-{
-  "dedupe": true,
-  "cards": [ { "title": "...", "summary": "...", "takeaway": "...", "source": "r/SideProject", "sourceUrl": "https://www.reddit.com/...", "tags": ["SaaS","副业"], "score": 320, "status": "inbox" } ]
-}
-
-等价命令：
-curl -X POST ${base}/api/import -H "Content-Type: application/json" -d @cards.json
-
-dedupe 默认就是 true，服务端会按 sourceUrl 和 title 去重，所以每天重复跑也不会产生重复卡片。`;
-  }
+  const inbox = guide.inbox || '~/.cluewell/inbox';
   if (mode === 'file') {
-    return `你的运行环境能写本机文件，所以不用调接口，直接把结果写成文件：
+    return `你的运行环境能写本机文件，所以不用调接口，直接把结果写成一个 JSON 文件就行：
 
-文件路径：~/.cluewell/inbox/$(date +%Y-%m-%d).json
-文件内容：{"cards": [ { 上面那些字段 } ]}
+目录：${inbox}      （目录不存在就创建）
+文件名：以当天日期命名，如 2026-12-09.json
+内容：{"cards": [ { 上面那些字段 } ]}
 
-Cluewell 每 4 秒扫一次这个目录，读到就自动入库、按 sourceUrl 和 title 去重，然后把文件挪到 ~/.cluewell/inbox/imported/。
-文件名随便起，只要是 .json 就行。`;
+我的 Cluewell 启动时会先扫一遍这个目录，运行期间丢进去也会立刻被读走。入库时按 sourceUrl 与 title 去重，**处理成功后文件会被自动删除**，不需要你清理；如果 JSON 格式有问题，文件会被改名成 error-时间戳-原文件名 留在原地，不要自己去改它。
+
+写完用一句话回报：新增 X 条、跳过 Y 条。`;
   }
-  return `你的运行环境在云端，访问不到我电脑上的 127.0.0.1，所以不要尝试调用接口，也不要假装调用成功。
+  return `你的运行环境在云端，写不到我电脑上的文件夹，所以不要尝试写文件、也不要假装写入成功。
 
-做完之后，把结果输出成一段 JSON 代码块，格式：
+做完之后，只输出一段 JSON 代码块，格式：
 
 \`\`\`json
 { "cards": [ { "title": "...", "summary": "...", "takeaway": "...", "source": "r/SideProject", "sourceUrl": "https://www.reddit.com/...", "tags": ["SaaS"], "score": 320 } ] }
 \`\`\`
 
-只要这一段 JSON，不要额外的解释文字，我自己会粘进 Cluewell 的「导入」。`;
+除了这一段 JSON 不要别的解释文字。我自己会把它存成 .json 丢进接收目录 ${inbox} ，或者贴进 Cluewell 的「导入」。`;
 }
 
 function buildPrompt(tool) {
@@ -261,7 +247,7 @@ ${modeBlock(tool.mode)}
 
 function render() {
   document.getElementById('toolName').textContent =
-    current.name + (current.mode === 'local' ? '：全自动' : current.mode === 'file' ? '：半自动（写文件）' : '：手动导入');
+    current.name + (current.mode === 'file' ? '：写入接收目录' : '：手动放入');
   document.getElementById('toolDesc').textContent = current.desc;
   const warnEl = document.getElementById('toolWarn');
   if (current.warn) { warnEl.textContent = current.warn; warnEl.classList.remove('hide'); }

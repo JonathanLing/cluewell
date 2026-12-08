@@ -105,6 +105,18 @@
   .card:hover { transform: translateY(-2px); box-shadow: 0 10px 24px -14px rgba(23,24,28,.25); border-color: #dcd7cd; }
   .card.dropped { opacity: .62; }
   .card-top { display: flex; align-items: center; gap: 8px; }
+  .pick {
+    appearance: none; -webkit-appearance: none; flex: none;
+    width: 16px; height: 16px; margin: 0; border: 1.5px solid #d5d0c6; border-radius: 5px;
+    background: #fff; cursor: pointer; position: relative; transition: all .14s;
+  }
+  .pick:hover { border-color: #b9b3a7; }
+  .pick:checked { background: var(--accent); border-color: var(--accent); }
+  .pick:checked::after {
+    content: ""; position: absolute; left: 4.5px; top: 1.5px; width: 4px; height: 8px;
+    border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg);
+  }
+  .card.sel { border-color: #efb9a7; box-shadow: 0 0 0 3px rgba(224,83,42,.10); }
   .src { font-size: 12px; font-weight: 600; color: var(--accent); background: var(--accent-soft); padding: 2px 8px; border-radius: 6px; }
   .badge { font-size: 11.5px; padding: 2px 8px; border-radius: 6px; font-weight: 600; margin-left: auto; }
   .card h3 { margin: 0; font-size: 16px; line-height: 1.45; font-weight: 650; letter-spacing: -.01em; }
@@ -121,6 +133,25 @@
   .iconbtn { padding: 4px 7px; border-radius: 6px; color: #a8a49c; display: inline-flex; }
   .iconbtn:hover { background: #f5f3ee; color: var(--ink); }
   .iconbtn.danger:hover { background: #fdf0ee; color: #c0392b; }
+
+  /* 批量选择条 */
+  .selbar {
+    position: fixed; left: 50%; bottom: 22px; z-index: 90;
+    display: flex; align-items: center; gap: 10px;
+    background: #17181c; color: #fff; padding: 9px 10px 9px 16px; border-radius: 12px;
+    font-size: 13.5px; box-shadow: 0 16px 44px -14px rgba(0,0,0,.55);
+    transform: translateX(-50%) translateY(18px); opacity: 0; pointer-events: none;
+    transition: opacity .2s, transform .2s;
+  }
+  .selbar.on { opacity: 1; transform: translateX(-50%) translateY(0); pointer-events: auto; }
+  .selbar b { color: #ffb59f; font-variant-numeric: tabular-nums; }
+  .selbar button { padding: 6px 12px; border-radius: 8px; font-size: 13px; font-weight: 600; color: #fff; }
+  .selbar .all { background: rgba(255,255,255,.13); }
+  .selbar .all:hover { background: rgba(255,255,255,.2); }
+  .selbar .clear { color: rgba(255,255,255,.66); }
+  .selbar .clear:hover { color: #fff; }
+  .selbar .del { background: var(--accent); }
+  .selbar .del:hover { background: #c94822; }
 
   .empty {
     text-align: center; padding: 70px 20px; border: 1px dashed #ddd8ce;
@@ -208,6 +239,14 @@
     .row2 { grid-template-columns: 1fr; }
     footer { padding: 12px 14px; font-size: 11.5px; }
     #dataPath { display: none; }
+    .selbar {
+      left: 12px; right: 12px; bottom: 12px;
+      transform: translateY(18px); padding: 8px 8px 8px 13px; gap: 6px; font-size: 13px;
+      justify-content: space-between;
+    }
+    .selbar.on { transform: none; }
+    .selbar span, .selbar button { white-space: nowrap; }
+    .selbar button { padding: 6px 10px; }
   }
 </style>
 </head>
@@ -236,11 +275,13 @@
   <span>本地服务</span>
   <code id="apiBase"></code>
   <span>·</span>
+  <span>接收目录</span>
   <span id="dataPath"></span>
 </footer>
 
 <div class="drawer-mask" id="mask" data-action="close-drawer"></div>
 <aside class="drawer" id="drawer"></aside>
+<div class="selbar" id="selbar"></div>
 <div id="modalRoot"></div>
 <div id="toast"></div>
 

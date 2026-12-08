@@ -11,12 +11,16 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 
 const APP_NAME = 'Cluewell';
-const APP_VERSION = '1.0.0';
+const APP_VERSION = (() => {
+  try { return require('./package.json').version; } catch (e) { return '1.1.0'; }
+})();
 const ROOT = __dirname;
 const PUBLIC_DIR = process.env.CLUEWELL_PUBLIC || path.join(ROOT, 'public');
 const LEGACY_DIR = path.join(os.homedir(), '.boon');
 const DATA_DIR = process.env.CLUEWELL_HOME || process.env.BOON_HOME || path.join(os.homedir(), '.cluewell');
 const DATA_FILE = path.join(DATA_DIR, 'cluewell.json');
+/** 唯一的接收目录：AI / 脚本把手写的 JSON 丢进来，软件读走、入库、删除文件 */
+const INBOX_DIR = path.join(DATA_DIR, 'inbox');
 const DEFAULT_PORT = Number(process.env.CLUEWELL_PORT || process.env.BOON_PORT || 7788);
 const HOST = '127.0.0.1';
 let CURRENT_PORT = DEFAULT_PORT;
@@ -107,46 +111,69 @@ function importList(list) {
   return { created, skipped };
 }
 
-/** 监听投递目录：任何工具把 JSON 丢进 ~/.cluewell/inbox/ 就自动入库 */
-function watchInbox() {
-  const dir = path.join(DATA_DIR, 'inbox');
-  const doneDir = path.join(dir, 'imported');
-  try {
-    fs.mkdirSync(dir, { recursive: true });
-    fs.mkdirSync(doneDir, { recursive: true });
-  } catch (e) { return; }
+/** 接收目录：把 JSON 丢进 ~/.cluewell/inbox/ 就会被读走、入库、删掉 */
+function inboxFiles() {
+  try { fs.mkdirSync(INBOX_DIR, { recursive: true }); } catch (e) { return []; }
+  let names = [];
+  try { names = fs.readdirSync(INBOX_DIR); } catch (e) { return []; }
+  return names
+    .filter((f) => !f.startsWith('.') && !f.startsWith('error-') && /\.(json|txt)$/i.test(f))
+    .map((f) => path.join(INBOX_DIR, f))
+    .filter((p) => { try { return fs.statSync(p).isFile(); } catch (e) { return false; } })
+    .sort();
+}
 
+/** 解析单个文件：成功 → 入库 + 删除文件；失败 → 改名 error-* 保留，避免反复报错 */
+function ingestFile(full) {
+  const name = path.basename(full);
+  const reject_ = (why) => {
+    const bad = path.join(INBOX_DIR, 'error-' + Date.now() + '-' + name);
+    try { fs.renameSync(full, bad); } catch (e) {}
+    console.error('[inbox] ' + name + ' 未导入：' + why + '（已改名为 ' + path.basename(bad) + '）');
+    return { ok: false, file: name, error: why };
+  };
+  let parsed;
+  try {
+    parsed = JSON.parse(fs.readFileSync(full, 'utf8'));
+  } catch (e) {
+    return reject_('JSON 解析失败：' + e.message);
+  }
+  const list = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.cards) ? parsed.cards : null);
+  if (!list) return reject_('需要是卡片数组，或 {"cards":[...]}');
+  if (!list.length) return reject_('cards 是空的');
+  const { created, skipped } = importList(list);
+  db.lastIntake = { at: now(), file: name, created, skipped };
+  save();
+  try { fs.unlinkSync(full); } catch (e) { console.error('[inbox] 删除失败 ' + name + '：' + e.message); }
+  console.log('[inbox] ' + name + ' → 新增 ' + created + '，跳过 ' + skipped + '，文件已删除');
+  return { ok: true, file: name, created, skipped };
+}
+
+/** 扫一遍接收目录；启动时先跑，之后定时跑 */
+function scanInbox() {
+  const files = inboxFiles();
+  const out = [];
+  for (const f of files) out.push(ingestFile(f));
+  return out;
+}
+
+/** 监听接收目录：丢文件进来即时处理，另有 4 秒兜底轮询 */
+function watchInbox() {
   const pending = new Set();
-  const scan = () => {
-    let files = [];
-    try { files = fs.readdirSync(dir).filter((f) => f.endsWith('.json') && !f.startsWith('.')); } catch (e) { return; }
-    for (const f of files) {
-      const full = path.join(dir, f);
+  const tick = () => {
+    for (const full of inboxFiles()) {
       if (pending.has(full)) continue;
       pending.add(full);
       // 等 150ms 确认文件写完再读
       setTimeout(() => {
+        try { if (fs.existsSync(full)) ingestFile(full); } catch (e) { console.error('[inbox] ' + e.message); }
         pending.delete(full);
-        if (!fs.existsSync(full)) return;
-        try {
-          const parsed = JSON.parse(fs.readFileSync(full, 'utf8'));
-          const list = Array.isArray(parsed) ? parsed : (parsed.cards || []);
-          const { created, skipped } = importList(list);
-          save();
-          fs.renameSync(full, path.join(doneDir, Date.now() + '-' + f));
-          console.log('[inbox] ' + f + ' → 新增 ' + created + '，跳过 ' + skipped);
-        } catch (e) {
-          try { fs.renameSync(full, path.join(doneDir, 'error-' + Date.now() + '-' + f)); } catch (_) {}
-          console.error('[inbox] ' + f + ' 解析失败：' + e.message);
-        }
       }, 150);
     }
   };
-  scan();
-  setInterval(scan, 4000);
-  try {
-    fs.watch(dir, () => setTimeout(scan, 200));
-  } catch (e) {}
+  scanInbox();
+  setInterval(tick, 4000);
+  try { fs.watch(INBOX_DIR, () => setTimeout(tick, 200)); } catch (e) {}
 }
 
 function seed() {
@@ -216,7 +243,22 @@ function route(method, pattern, handler) {
 }
 
 route('GET', '/api/health', (req, res) => {
-  sendJSON(res, 200, { ok: true, app: APP_NAME, version: APP_VERSION, cards: db.cards.length, dataFile: DATA_FILE });
+  sendJSON(res, 200, {
+    ok: true, app: APP_NAME, version: APP_VERSION, cards: db.cards.length,
+    dataFile: DATA_FILE, inboxDir: INBOX_DIR, inboxPending: inboxFiles().length,
+    lastIntake: db.lastIntake || null
+  });
+});
+
+route('GET', '/api/inbox', (req, res) => {
+  sendJSON(res, 200, {
+    ok: true,
+    dir: INBOX_DIR,
+    accepts: ['.json', '.txt'],
+    pending: inboxFiles().map((p) => path.basename(p)),
+    lastIntake: db.lastIntake || null,
+    note: '把 JSON 放进这个目录，Cluewell 启动时和运行中都会读走入库，处理成功即删除文件；解析失败的会改名成 error-* 留在原目录。'
+  });
 });
 
 route('GET', '/api/stats', (req, res) => {
@@ -299,6 +341,26 @@ route('DELETE', '/api/cards/:id', (req, res, ctx) => {
   sendJSON(res, 200, { ok: true, deleted: removed.id });
 });
 
+/** 批量删除：body { ids: [1,2,3] } 或 { status: 'dropped' }（按状态整批清） */
+route('POST', '/api/cards/batch-delete', (req, res, ctx) => {
+  const b = ctx.body || {};
+  const ids = Array.isArray(b.ids) ? b.ids.map(String) : [];
+  const status = String(b.status || '');
+  if (!ids.length && !status) return sendJSON(res, 400, { ok: false, error: '需要 ids 数组，或 status' });
+  if (status && !STATUS[status]) return sendJSON(res, 400, { ok: false, error: 'status 只能是 ' + Object.keys(STATUS).join('/') });
+  const want = new Set(ids);
+  const before = db.cards.length;
+  const removed = [];
+  db.cards = db.cards.filter((c) => {
+    const hit = status ? c.status === status : want.has(String(c.id));
+    if (hit) removed.push(c.id);
+    return !hit;
+  });
+  if (!removed.length) return sendJSON(res, 200, { ok: true, deleted: 0, ids: [], remaining: before });
+  save();
+  sendJSON(res, 200, { ok: true, deleted: removed.length, ids: removed, remaining: db.cards.length });
+});
+
 route('GET', '/api/tags', (req, res) => {
   const set = {};
   db.cards.forEach((c) => c.tags.forEach((t) => { set[t] = (set[t] || 0) + 1; }));
@@ -336,6 +398,7 @@ route('GET', '/api/guide', (req, res) => {
     version: APP_VERSION,
     base: 'http://127.0.0.1:' + CURRENT_PORT,
     cards: db.cards.length,
+    inbox: INBOX_DIR,
     statuses: STATUS,
     tags: Object.keys(tags),
     fields: {
@@ -354,6 +417,8 @@ route('GET', '/api/guide', (req, res) => {
       { method: 'POST', path: '/api/import', desc: '批量写入，默认按 sourceUrl 与 title 去重' },
       { method: 'POST', path: '/api/cards', desc: '写入单条' },
       { method: 'PATCH', path: '/api/cards/:id', desc: '改状态或备注' },
+      { method: 'POST', path: '/api/cards/batch-delete', desc: '批量删除，body 传 ids 数组或 status' },
+      { method: 'GET', path: '/api/inbox', desc: '看接收目录在哪、有没有待处理的文件' },
       { method: 'GET', path: '/api/export', desc: '导出全部' }
     ]
   });
@@ -455,6 +520,10 @@ function banner(port) {
   console.log('  API     ' + base + '/api');
   console.log('  文档    ' + base + '/docs');
   console.log('  数据    ' + DATA_FILE);
+  console.log('  接收目录 ' + INBOX_DIR + '  （放 JSON 进去，读走即删）');
+  if (db.lastIntake) {
+    console.log('  上次接收 ' + db.lastIntake.file + ' → 新增 ' + db.lastIntake.created + '，跳过 ' + db.lastIntake.skipped);
+  }
   console.log('  ────────────────────────────────────────');
   console.log('  按 Ctrl+C 停止');
   console.log('');
@@ -463,16 +532,16 @@ function banner(port) {
 /** 启动 HTTP 服务，返回 { server, port, dataFile, url } */
 async function start(port = DEFAULT_PORT, options = {}) {
   loadDB();
+  watchInbox();               // 启动先扫一遍接收目录，之后持续监听
   const port2 = await bind(server, port);
   CURRENT_PORT = port2;
   const url = 'http://' + HOST + ':' + port2;
-  watchInbox();
   if (options.quiet !== true) banner(port2);
   if (options.open) openBrowser(url);
-  return { server, port: port2, dataFile: DATA_FILE, url };
+  return { server, port: port2, dataFile: DATA_FILE, inboxDir: INBOX_DIR, url };
 }
 
-module.exports = { start, loadDB, save, STATUS, DATA_FILE, PUBLIC_DIR };
+module.exports = { start, loadDB, save, STATUS, DATA_FILE, INBOX_DIR, PUBLIC_DIR };
 
 if (require.main === module) {
   const startPort = Number(process.env.CLUEWELL_PORT || 7788);

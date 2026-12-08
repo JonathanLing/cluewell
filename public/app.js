@@ -25,6 +25,7 @@ var state = {
   tag: '',
   sort: 'new',
   editing: null,
+  selected: {},
   loading: true
 };
 
@@ -81,10 +82,15 @@ function load() {
     state.cards = res[0].cards || [];
     state.stats = res[1];
     state.loading = false;
+    // 选择只保留当前列表里还在的卡片，避免误删被筛掉的
+    var alive = {};
+    state.cards.forEach(function (c) { alive[String(c.id)] = 1; });
+    Object.keys(state.selected).forEach(function (id) { if (!alive[id]) delete state.selected[id]; });
+    state.inbox = res[2].inboxDir || '';
     var base = 'http://' + location.host;
     document.getElementById('apiBase').textContent = base + '/api';
-    document.getElementById('dataPath').textContent = res[2].dataFile || '';
-    document.getElementById('dataPath').title = res[2].dataFile || '';
+    document.getElementById('dataPath').textContent = res[2].inboxDir || res[2].dataFile || '';
+    document.getElementById('dataPath').title = (res[2].inboxDir || '') + (res[2].lastIntake ? '  ·  上次接收 ' + res[2].lastIntake.file + ' +' + res[2].lastIntake.created : '');
     render();
   }).catch(function (e) {
     state.loading = false;
@@ -125,11 +131,13 @@ function renderToolbar() {
 // ============ 卡片 ============
 function cardHTML(c) {
   var st = STATUS[c.status] || STATUS.inbox;
+  var picked = !!state.selected[String(c.id)];
   var tags = (c.tags || []).map(function (t) {
     return '<span class="tag" style="' + tagStyle(t) + '">' + esc(t) + '</span>';
   }).join('');
-  return '<article class="card' + (c.status === 'dropped' ? ' dropped' : '') + '" data-action="open" data-id="' + c.id + '" style="--stripe:' + st.stripe + '">' +
+  return '<article class="card' + (c.status === 'dropped' ? ' dropped' : '') + (picked ? ' sel' : '') + '" data-action="open" data-id="' + c.id + '" style="--stripe:' + st.stripe + '">' +
     '<div class="card-top">' +
+      '<input class="pick" type="checkbox" data-action="pick" data-id="' + c.id + '"' + (picked ? ' checked' : '') + ' aria-label="选择">' +
       '<span class="src">' + esc(c.source || '未标注来源') + '</span>' +
       '<span class="badge" style="background:' + st.bg + ';color:' + st.color + '">' + st.label + '</span>' +
     '</div>' +
@@ -161,6 +169,68 @@ function render() {
     : '<div class="empty"><h3><span>' + (state.loading ? '正在加载…' : (state.q || state.status || state.tag ? '没有符合条件的卡片' : '还没有卡片')) + '</span></h3>' +
       '<p><span>' + (state.loading ? '稍等' : '可以手动新建，也可以通过接口批量导入') + '</span></p>' +
       '<button class="btn btn-accent" data-action="new"><span>+ 新建卡片</span></button></div>';
+  renderSel();
+}
+
+// ============ 批量选择 ============
+function selCount() { return Object.keys(state.selected).length; }
+
+function renderSel() {
+  var bar = document.getElementById('selbar');
+  if (!bar) return;
+  var n = selCount();
+  if (!n) { bar.className = 'selbar'; bar.innerHTML = ''; return; }
+  var all = state.cards.length > 0 && state.cards.every(function (c) { return state.selected[String(c.id)]; });
+  bar.className = 'selbar on';
+  bar.innerHTML =
+    '<span>已选 <b>' + n + '</b> 张</span>' +
+    '<button class="all" data-action="pickall">' + (all ? '取消全选' : '全选 ' + state.cards.length) + '</button>' +
+    '<button class="clear" data-action="clearpick">取消</button>' +
+    '<button class="del" data-action="batchdel">删除</button>';
+}
+
+/** 只同步勾选状态，不重建卡片，避免每次点击都整块重绘 */
+function syncPickUI() {
+  var nodes = document.querySelectorAll('#view .card');
+  for (var i = 0; i < nodes.length; i++) {
+    var el = nodes[i];
+    var on = !!state.selected[el.getAttribute('data-id')];
+    if (on !== el.classList.contains('sel')) el.classList.toggle('sel', on);
+    var box = el.querySelector('.pick');
+    if (box && box.checked !== on) box.checked = on;
+  }
+}
+
+function pick(id) {
+  var k = String(id);
+  if (state.selected[k]) delete state.selected[k]; else state.selected[k] = 1;
+  syncPickUI();
+  renderSel();
+}
+
+function pickAll() {
+  var all = state.cards.length > 0 && state.cards.every(function (c) { return state.selected[String(c.id)]; });
+  state.selected = {};
+  if (!all) state.cards.forEach(function (c) { state.selected[String(c.id)] = 1; });
+  syncPickUI();
+  renderSel();
+}
+
+function clearPick() {
+  state.selected = {};
+  syncPickUI();
+  renderSel();
+}
+
+function batchDelete() {
+  var ids = Object.keys(state.selected);
+  if (!ids.length) return;
+  if (!confirm('确定删除选中的 ' + ids.length + ' 张卡片？\n删除后只能靠之前导出的 JSON 恢复。')) return;
+  api('POST', '/api/cards/batch-delete', { ids: ids.map(Number) }).then(function (d) {
+    state.selected = {};
+    toast('已删除 ' + d.deleted + ' 张');
+    return load();
+  }).catch(function (e) { toast(e.message, true); });
 }
 
 // ============ 抽屉 ============
@@ -254,7 +324,7 @@ function openImport() {
     '<div class="overlay" data-action="close-modal">' +
       '<div class="modal" data-stop="1">' +
         '<h2>导入卡片</h2>' +
-        '<p class="hint">粘贴 JSON 数组，或选择一个 .json 文件。字段：title 必填，其余可选。</p>' +
+        '<p class="hint">粘贴 JSON 数组，或选择一个 .json 文件。字段：title 必填，其余可选。<br>也可以把 .json 直接丢进接收目录 <code style="background:#f4f1ec;padding:1px 5px;border-radius:4px">' + esc(state.inbox) + '</code>，启动时和运行中都会自动读走，处理完即删除。</p>' +
         '<div class="field"><label>选择文件</label><input type="file" id="impFile" accept=".json,application/json"></div>' +
         '<div class="field" style="margin-top:10px"><label>或粘贴 JSON</label><textarea id="impText" rows="8" placeholder=\'[{"title":"示例","summary":"...","tags":["工具"]}]\'></textarea></div>' +
         '<div class="modal-foot">' +
@@ -299,6 +369,10 @@ document.addEventListener('click', function (e) {
     return;
   }
   if (action === 'del') { e.stopPropagation(); delCard(id); return; }
+  if (action === 'pick') { e.stopPropagation(); pick(id); return; }
+  if (action === 'pickall') { e.stopPropagation(); pickAll(); return; }
+  if (action === 'clearpick') { clearPick(); return; }
+  if (action === 'batchdel') { batchDelete(); return; }
   if (action === 'save') { saveCard(); return; }
   if (action === 'close-drawer') { closeDrawer(); return; }
   if (action === 'import') { openImport(); return; }
@@ -341,7 +415,17 @@ document.addEventListener('change', function (e) {
 });
 
 document.addEventListener('keydown', function (e) {
-  if (e.key === 'Escape') { closeModal(); closeDrawer(); }
+  if (e.key === 'Escape') {
+    closeModal(); closeDrawer();
+    if (selCount()) clearPick();
+  }
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'a') {
+    var tag = (e.target.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'textarea') return;
+    if (!state.cards.length) return;
+    e.preventDefault();
+    pickAll();
+  }
 });
 
 var t = null;
