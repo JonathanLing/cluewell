@@ -1,0 +1,361 @@
+// ============ 状态 ============
+var STATUS = {
+  inbox:     { label: '待看',   color: '#475569', bg: '#f1f5f9', stripe: '#cbd5e1' },
+  reviewing: { label: '评估中', color: '#b45309', bg: '#fef3c7', stripe: '#f59e0b' },
+  doing:     { label: '跟进中', color: '#1d4ed8', bg: '#dbeafe', stripe: '#2563eb' },
+  done:      { label: '已落地', color: '#15803d', bg: '#dcfce7', stripe: '#16a34a' },
+  dropped:   { label: '已放弃', color: '#6b7280', bg: '#f3f4f6', stripe: '#d1d5db' }
+};
+
+var TAG_COLORS = {
+  '工具': ['#eef2ff', '#4f46e5'],
+  '副业': ['#fff7ed', '#c2410c'],
+  'SaaS': ['#ecfdf5', '#047857'],
+  '内容': ['#fdf2f8', '#be185d'],
+  '实体': ['#f5f3ff', '#6d28d9'],
+  'AI':   ['#eff6ff', '#1d4ed8'],
+  '本地生活': ['#f7fee7', '#4d7c0f']
+};
+
+var state = {
+  cards: [],
+  stats: { total: 0, byStatus: {}, tags: {} },
+  q: '',
+  status: '',
+  tag: '',
+  sort: 'new',
+  editing: null,
+  loading: true
+};
+
+// ============ 工具 ============
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+  });
+}
+function api(method, url, body) {
+  var opt = { method: method, headers: {} };
+  if (body !== undefined) {
+    opt.headers['Content-Type'] = 'application/json';
+    opt.body = JSON.stringify(body);
+  }
+  return fetch(url, opt).then(function (r) {
+    return r.json().catch(function () { return {}; }).then(function (d) {
+      if (!r.ok) throw new Error(d.error || ('请求失败 ' + r.status));
+      return d;
+    });
+  });
+}
+function toast(msg, isErr) {
+  var el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className = isErr ? 'show err' : 'show';
+  clearTimeout(toast._t);
+  toast._t = setTimeout(function () { el.className = ''; }, 2400);
+}
+function tagStyle(t) {
+  var c = TAG_COLORS[t] || ['#f4f4f5', '#52525b'];
+  return 'background:' + c[0] + ';color:' + c[1];
+}
+function fmtScore(n) {
+  return n >= 1000 ? (n / 1000).toFixed(1).replace('.0', '') + 'k' : String(n || 0);
+}
+function fmtDate(s) {
+  if (!s) return '';
+  return String(s).slice(0, 10);
+}
+
+// ============ 加载 ============
+function load() {
+  var qs = [];
+  if (state.q) qs.push('q=' + encodeURIComponent(state.q));
+  if (state.status) qs.push('status=' + state.status);
+  if (state.tag) qs.push('tag=' + encodeURIComponent(state.tag));
+  var url = '/api/cards' + (qs.length ? '?' + qs.join('&') : '');
+  return Promise.all([
+    api('GET', url),
+    api('GET', '/api/stats'),
+    api('GET', '/api/health')
+  ]).then(function (res) {
+    state.cards = res[0].cards || [];
+    state.stats = res[1];
+    state.loading = false;
+    var base = 'http://' + location.host;
+    document.getElementById('apiBase').textContent = base + '/api';
+    document.getElementById('dataPath').textContent = res[2].dataFile || '';
+    document.getElementById('dataPath').title = res[2].dataFile || '';
+    render();
+  }).catch(function (e) {
+    state.loading = false;
+    toast(e.message, true);
+    render();
+  });
+}
+
+// ============ 工具栏 ============
+function renderToolbar() {
+  var chips = [{ k: '', label: '全部', n: state.stats.total }];
+  Object.keys(STATUS).forEach(function (k) {
+    chips.push({ k: k, label: STATUS[k].label, n: state.stats.byStatus[k] || 0 });
+  });
+
+  var statusHTML = chips.map(function (c) {
+    return '<button class="chip' + (state.status === c.k ? ' on' : '') + '" data-action="status" data-status="' + c.k + '">' +
+      '<span>' + c.label + '</span><span class="n">' + c.n + '</span></button>';
+  }).join('');
+
+  var tagKeys = Object.keys(state.stats.tags || {}).sort(function (a, b) {
+    return state.stats.tags[b] - state.stats.tags[a];
+  }).slice(0, 8);
+
+  var tagHTML = tagKeys.map(function (t) {
+    return '<button class="chip' + (state.tag === t ? ' on' : '') + '" data-action="tag" data-tag="' + esc(t) + '">' +
+      '<span>' + esc(t) + '</span><span class="n">' + state.stats.tags[t] + '</span></button>';
+  }).join('');
+
+  document.getElementById('toolbar').innerHTML =
+    statusHTML + '<span class="sep-dot"></span>' + tagHTML +
+    '<div class="sortwrap">' +
+      '<button class="' + (state.sort === 'new' ? 'on' : '') + '" data-action="sort" data-sort="new"><span>最新</span></button>' +
+      '<button class="' + (state.sort === 'hot' ? 'on' : '') + '" data-action="sort" data-sort="hot"><span>热度</span></button>' +
+    '</div>';
+}
+
+// ============ 卡片 ============
+function cardHTML(c) {
+  var st = STATUS[c.status] || STATUS.inbox;
+  var tags = (c.tags || []).map(function (t) {
+    return '<span class="tag" style="' + tagStyle(t) + '">' + esc(t) + '</span>';
+  }).join('');
+  return '<article class="card' + (c.status === 'dropped' ? ' dropped' : '') + '" data-action="open" data-id="' + c.id + '" style="--stripe:' + st.stripe + '">' +
+    '<div class="card-top">' +
+      '<span class="src">' + esc(c.source || '未标注来源') + '</span>' +
+      '<span class="badge" style="background:' + st.bg + ';color:' + st.color + '">' + st.label + '</span>' +
+    '</div>' +
+    '<h3>' + esc(c.title) + '</h3>' +
+    '<p><span>' + esc(c.summary || '（还没有摘要）') + '</span></p>' +
+    (tags ? '<div class="tags">' + tags + '</div>' : '') +
+    '<div class="card-foot">' +
+      '<span class="date">' + fmtDate(c.createdAt) + '</span>' +
+      (c.score ? '<span class="heat"><span>▲</span><span>' + fmtScore(c.score) + '</span></span>' : '') +
+      '<div class="foot-actions">' +
+        '<button class="iconbtn" data-action="edit" data-id="' + c.id + '" title="编辑">' +
+          '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4l10-10-4-4L4 16v4z"/><path d="M14 6l4 4"/></svg>' +
+        '</button>' +
+        '<button class="iconbtn danger" data-action="del" data-id="' + c.id + '" title="删除">' +
+          '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7h14M10 7V5h4v2M6 7l1 13h10l1-13"/></svg>' +
+        '</button>' +
+      '</div>' +
+    '</div>' +
+  '</article>';
+}
+
+function render() {
+  renderToolbar();
+  var list = state.cards.slice();
+  if (state.sort === 'hot') list.sort(function (a, b) { return (b.score || 0) - (a.score || 0); });
+
+  document.getElementById('view').innerHTML = list.length
+    ? '<div class="grid">' + list.map(cardHTML).join('') + '</div>'
+    : '<div class="empty"><h3><span>' + (state.loading ? '正在加载…' : (state.q || state.status || state.tag ? '没有符合条件的卡片' : '还没有卡片')) + '</span></h3>' +
+      '<p><span>' + (state.loading ? '稍等' : '可以手动新建，也可以通过接口批量导入') + '</span></p>' +
+      '<button class="btn btn-accent" data-action="new"><span>+ 新建卡片</span></button></div>';
+}
+
+// ============ 抽屉 ============
+function openDrawer(card) {
+  state.editing = card ? Object.assign({}, card) : {
+    id: null, title: '', summary: '', takeaway: '', source: '', sourceUrl: '',
+    tags: [], score: 0, status: 'inbox', note: ''
+  };
+  var c = state.editing;
+  var isNew = !c.id;
+  document.getElementById('drawer').innerHTML =
+    '<div class="drawer-head">' +
+      '<h2>' + (isNew ? '新建卡片' : '编辑卡片') + '</h2>' +
+      '<button class="iconbtn" data-action="close-drawer" title="关闭">' +
+        '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>' +
+      '</button>' +
+    '</div>' +
+    '<div class="drawer-body">' +
+      '<div class="field"><label>标题</label><input id="f_title" value="' + esc(c.title) + '" placeholder="一句话说清这个商机是什么"></div>' +
+      '<div class="row2">' +
+        '<div class="field"><label>来源</label><input id="f_source" value="' + esc(c.source) + '" placeholder="r/SideProject"></div>' +
+        '<div class="field"><label>状态</label><select id="f_status">' +
+          Object.keys(STATUS).map(function (k) {
+            return '<option value="' + k + '"' + (c.status === k ? ' selected' : '') + '>' + STATUS[k].label + '</option>';
+          }).join('') +
+        '</select></div>' +
+      '</div>' +
+      '<div class="field"><label>来源链接</label><input id="f_url" value="' + esc(c.sourceUrl) + '" placeholder="https://..."></div>' +
+      '<div class="field"><label>摘要</label><textarea id="f_summary" rows="3" placeholder="原始讨论说了什么、结果如何">' + esc(c.summary) + '</textarea></div>' +
+      '<div class="field"><label>为什么值得做</label><textarea id="f_takeaway" rows="3" placeholder="你的一句话判断">' + esc(c.takeaway) + '</textarea></div>' +
+      '<div class="row2">' +
+        '<div class="field"><label>标签（逗号分隔）</label><input id="f_tags" value="' + esc((c.tags || []).join(',')) + '" placeholder="工具,副业"></div>' +
+        '<div class="field"><label>热度</label><input id="f_score" type="number" value="' + (c.score || 0) + '"></div>' +
+      '</div>' +
+      '<div class="field"><label>我的备注</label><textarea id="f_note" rows="2" placeholder="下一步打算做什么">' + esc(c.note) + '</textarea></div>' +
+      (c.updatedAt ? '<div class="meta-line">更新于 ' + fmtDate(c.updatedAt) + '</div>' : '') +
+    '</div>' +
+    '<div class="drawer-foot">' +
+      '<button class="btn btn-primary" data-action="save" style="flex:1"><span>保存</span></button>' +
+      (isNew ? '' : '<button class="btn btn-ghost" data-action="del" data-id="' + c.id + '"><span>删除</span></button>') +
+    '</div>';
+  document.getElementById('mask').classList.add('open');
+  document.getElementById('drawer').classList.add('open');
+  setTimeout(function () { var t = document.getElementById('f_title'); if (t) t.focus(); }, 120);
+}
+
+function closeDrawer() {
+  document.getElementById('mask').classList.remove('open');
+  document.getElementById('drawer').classList.remove('open');
+  state.editing = null;
+}
+
+function collectForm() {
+  return {
+    title: document.getElementById('f_title').value.trim(),
+    source: document.getElementById('f_source').value.trim(),
+    status: document.getElementById('f_status').value,
+    sourceUrl: document.getElementById('f_url').value.trim(),
+    summary: document.getElementById('f_summary').value.trim(),
+    takeaway: document.getElementById('f_takeaway').value.trim(),
+    tags: document.getElementById('f_tags').value.split(/[,，\s]+/).filter(Boolean),
+    score: Number(document.getElementById('f_score').value) || 0,
+    note: document.getElementById('f_note').value.trim()
+  };
+}
+
+function saveCard() {
+  var data = collectForm();
+  if (!data.title) { toast('标题不能为空', true); document.getElementById('f_title').focus(); return; }
+  var isNew = !state.editing.id;
+  var p = isNew ? api('POST', '/api/cards', data) : api('PATCH', '/api/cards/' + state.editing.id, data);
+  p.then(function () {
+    toast(isNew ? '已创建' : '已保存');
+    closeDrawer();
+    return load();
+  }).catch(function (e) { toast(e.message, true); });
+}
+
+function delCard(id) {
+  if (!confirm('确定删除这张卡片？删除后只能从导出文件恢复。')) return;
+  api('DELETE', '/api/cards/' + id).then(function () {
+    toast('已删除');
+    closeDrawer();
+    return load();
+  }).catch(function (e) { toast(e.message, true); });
+}
+
+// ============ 导入 ============
+function openImport() {
+  document.getElementById('modalRoot').innerHTML =
+    '<div class="overlay" data-action="close-modal">' +
+      '<div class="modal" data-stop="1">' +
+        '<h2>导入卡片</h2>' +
+        '<p class="hint">粘贴 JSON 数组，或选择一个 .json 文件。字段：title 必填，其余可选。</p>' +
+        '<div class="field"><label>选择文件</label><input type="file" id="impFile" accept=".json,application/json"></div>' +
+        '<div class="field" style="margin-top:10px"><label>或粘贴 JSON</label><textarea id="impText" rows="8" placeholder=\'[{"title":"示例","summary":"...","tags":["工具"]}]\'></textarea></div>' +
+        '<div class="modal-foot">' +
+          '<button class="btn btn-ghost" data-action="fill-sample"><span>填入示例</span></button>' +
+          '<button class="btn btn-accent" data-action="do-import"><span>导入</span></button>' +
+        '</div>' +
+      '</div>' +
+    '</div>';
+}
+
+function doImport() {
+  var txt = document.getElementById('impText').value.trim();
+  if (!txt) { toast('还没有内容', true); return; }
+  var data;
+  try { data = JSON.parse(txt); } catch (e) { toast('JSON 解析失败：' + e.message, true); return; }
+  api('POST', '/api/import', data).then(function (d) {
+    toast('已导入 ' + d.imported + ' 条');
+    closeModal();
+    return load();
+  }).catch(function (e) { toast(e.message, true); });
+}
+
+function closeModal() { document.getElementById('modalRoot').innerHTML = ''; }
+
+// ============ 事件 ============
+document.addEventListener('click', function (e) {
+  var el = e.target.closest('[data-action]');
+  if (!el) return;
+  var action = el.getAttribute('data-action');
+  var id = el.getAttribute('data-id');
+
+  if (action === 'new') { openDrawer(null); return; }
+  if (action === 'open') {
+    var c = state.cards.filter(function (x) { return String(x.id) === String(id); })[0];
+    if (c) openDrawer(c);
+    return;
+  }
+  if (action === 'edit') {
+    e.stopPropagation();
+    var c2 = state.cards.filter(function (x) { return String(x.id) === String(id); })[0];
+    if (c2) openDrawer(c2);
+    return;
+  }
+  if (action === 'del') { e.stopPropagation(); delCard(id); return; }
+  if (action === 'save') { saveCard(); return; }
+  if (action === 'close-drawer') { closeDrawer(); return; }
+  if (action === 'import') { openImport(); return; }
+  if (action === 'close-modal') {
+    if (e.target.closest('[data-stop]')) return;
+    closeModal(); return;
+  }
+  if (action === 'do-import') { doImport(); return; }
+  if (action === 'fill-sample') {
+    document.getElementById('impText').value = JSON.stringify([
+      {
+        title: '示例：给宠物医院做排队叫号',
+        summary: '原帖说 3 家诊所愿意付 199/月，因为护士每天要花 1 小时叫号。',
+        takeaway: '流程里最耗人工的那一步，就是最容易被买单的点。',
+        source: 'r/smallbusiness',
+        sourceUrl: 'https://www.reddit.com/r/smallbusiness',
+        tags: ['工具', '实体'],
+        score: 500,
+        status: 'reviewing',
+        note: '可以问问本地宠物医院'
+      }
+    ], null, 2);
+    return;
+  }
+  if (action === 'status') { state.status = el.getAttribute('data-status'); load(); return; }
+  if (action === 'tag') { state.tag = el.getAttribute('data-tag'); load(); return; }
+  if (action === 'sort') { state.sort = el.getAttribute('data-sort'); render(); return; }
+});
+
+document.addEventListener('change', function (e) {
+  if (e.target.id !== 'impFile') return;
+  var f = e.target.files && e.target.files[0];
+  if (!f) return;
+  var reader = new FileReader();
+  reader.onload = function () {
+    document.getElementById('impText').value = String(reader.result);
+    toast('已读取 ' + f.name);
+  };
+  reader.readAsText(f);
+});
+
+document.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape') { closeModal(); closeDrawer(); }
+});
+
+var t = null;
+document.addEventListener('input', function (e) {
+  if (e.target.id !== 'searchInput') return;
+  clearTimeout(t);
+  var v = e.target.value;
+  t = setTimeout(function () {
+    state.q = v;
+    load();
+    var again = document.getElementById('searchInput');
+    if (again) { again.value = v; again.focus(); }
+  }, 200);
+});
+
+// ============ 启动 ============
+load();

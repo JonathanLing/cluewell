@@ -1,0 +1,386 @@
+'use strict';
+/**
+ * Cluewell — 本地商机卡片管理器
+ * 零依赖：Node 内置 http / fs / os
+ * 启动后: 界面 + REST API + API 文档
+ */
+const http = require('node:http');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const crypto = require('node:crypto');
+
+const APP_NAME = 'Cluewell';
+const APP_VERSION = '1.0.0';
+const ROOT = __dirname;
+const PUBLIC_DIR = process.env.CLUEWELL_PUBLIC || path.join(ROOT, 'public');
+const LEGACY_DIR = path.join(os.homedir(), '.boon');
+const DATA_DIR = process.env.CLUEWELL_HOME || process.env.BOON_HOME || path.join(os.homedir(), '.cluewell');
+const DATA_FILE = path.join(DATA_DIR, 'cluewell.json');
+const DEFAULT_PORT = Number(process.env.CLUEWELL_PORT || process.env.BOON_PORT || 7788);
+const HOST = '127.0.0.1';
+
+/* ---------------- 存储 ---------------- */
+const STATUS = {
+  inbox: '待看',
+  reviewing: '评估中',
+  doing: '跟进中',
+  done: '已落地',
+  dropped: '已放弃'
+};
+
+let db = null;
+
+function loadDB() {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  if (fs.existsSync(DATA_FILE)) {
+    try {
+      db = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
+    } catch (e) {
+      const bak = DATA_FILE + '.broken-' + Date.now();
+      fs.copyFileSync(DATA_FILE, bak);
+      console.error('[warn] 数据文件损坏，已备份到 ' + bak);
+      db = null;
+    }
+  }
+  // 从旧版本（Boon，~/.boon）平滑迁移
+  if (!db && fs.existsSync(path.join(LEGACY_DIR, 'boon.json')) && !fs.existsSync(DATA_FILE)) {
+    try {
+      fs.copyFileSync(path.join(LEGACY_DIR, 'boon.json'), DATA_FILE);
+      db = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
+    } catch (e) { db = null; }
+  }
+  if (!db) db = { version: 1, nextId: 1, cards: [] };
+  if (!Array.isArray(db.cards)) db.cards = [];
+  if (!db.nextId) db.nextId = db.cards.length + 1;
+  if (!db.cards.length) seed();
+  save();
+}
+
+function save() {
+  const tmp = DATA_FILE + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(db, null, 2), 'utf8');
+  fs.renameSync(tmp, DATA_FILE);
+}
+
+function now() { return new Date().toISOString(); }
+
+function newCard(input) {
+  const t = now();
+  const card = {
+    id: db.nextId++,
+    title: String(input.title || '').trim(),
+    summary: String(input.summary || '').trim(),
+    takeaway: String(input.takeaway || '').trim(),
+    source: String(input.source || '').trim(),
+    sourceUrl: String(input.sourceUrl || input.url || '').trim(),
+    tags: Array.isArray(input.tags)
+      ? input.tags.map((x) => String(x).trim()).filter(Boolean)
+      : String(input.tags || '').split(/[,，\s]+/).map((x) => x.trim()).filter(Boolean),
+    score: Number(input.score) || 0,
+    status: STATUS[input.status] ? input.status : 'inbox',
+    note: String(input.note || '').trim(),
+    createdAt: t,
+    updatedAt: t
+  };
+  db.cards.push(card);
+  return card;
+}
+
+function seed() {
+  const rows = [
+    ['把 Notion 模板做成一次性付费的静态站', '作者没用 Gumroad，自己用 Astro 搭了个纯静态商店，支付直接挂 Stripe Payment Link，服务器成本为 0，第一个月卖了 60 份。', '模板类产品不需要账号体系。静态站 + 支付链接就能收钱，是单人能跑通的最短路径。', 'r/SideProject', '内容,副业', 1240, 'inbox'],
+    ['给独立开发者做「落地页文案」生成器', '把 200 个高转化落地页拆成「标题—社会证明—CTA」，用户填行业就出 3 版文案，按次收费 9 元。', '卖的其实不是 AI，是经过验证的文案结构。单价低、决策快，可以给更贵的服务引流。', 'r/SaaS', 'AI,SaaS', 880, 'reviewing'],
+    ['把社区高赞回答整理成本地化 Newsletter', '有人专门翻译整理国外论坛的高赞经验帖，做成每周一封邮件，年费 199，靠 400 个订阅做到月入六千。', '信息差本身就是产品。搬运不丢人，门槛是持续筛选的眼光。', 'r/Entrepreneur', '内容,副业', 2100, 'inbox'],
+    ['宠物殡葬的预约与纪念页 SaaS', '一位开发者给 300 多家宠物殡葬机构做预约系统，每家 79 美元/月，行业里几乎没有像样的软件。', '越冷门、越「不吉利」的行业，竞争越少、付费意愿越强。', 'r/smallbusiness', 'SaaS,实体', 1560, 'doing'],
+    ['Excel 一键变 API，卖给不想改流程的小公司', '上传表格自动发布成 REST 接口，小公司用它替代自建后台。定价 29 美元/月。', '存量数据都在 Excel 里，「不用改变工作方式」是最好的卖点。', 'r/SaaS', '工具,SaaS', 970, 'inbox'],
+    ['摄影师的客户选片与修图确认工具', '上传样片 → 客户打星 → 自动生成修图清单，取代微信群发压缩包再手动数星星。', '垂直工作流里「最后一步的确认」往往没人做。', 'r/SideProject', '工具,副业', 720, 'reviewing'],
+    ['AI 面试陪练，按次付费 19.9', '模拟面试官逐句追问，结束后给表达、逻辑、岗位匹配三个维度打分，不做订阅。', '求职有明显的时间脉冲，按次付费的转化率更高。', 'r/SideProject', 'AI,副业', 1830, 'inbox'],
+    ['二手乐器鉴定 + 寄卖的中间平台', '高单价品类买家不敢下手，平台出鉴定报告并承担寄卖，抽 12% 佣金。', '高单价 + 信息不对称的品类，鉴定能力本身就是护城河。', 'r/smallbusiness', '实体', 640, 'dropped'],
+    ['给小店做扫码点单模板，一套 399', '不卖订阅，一次性交付小程序换皮模板含一年维护，一个县城跑了 40 家店。', '下沉市场对「订阅」没概念，一次性买断回款更快。', 'r/Entrepreneur', '本地生活,工具', 1120, 'doing'],
+    ['课程表拍照变日历订阅', '拍课表 OCR 后生成 ics 日历订阅，学生端免费，考研机构按人头买断定制版。', 'C 端免费涨量、B 端买断收钱，是学生产品最常见的活法。', 'r/InternetIsBeautiful', '工具,内容', 3400, 'inbox'],
+    ['独立开发者的「弃坑项目」收购站', '收购做了一半就放弃的项目，保留域名权重和代码重新上架，平均 3 个月回本。', '失败项目里有现成的域名权重和 SEO 沉淀，比从零做便宜太多。', 'r/SideProject', 'SaaS,副业', 1490, 'reviewing'],
+    ['健身房私教排班与课时对账', '解决私教课时算错、月底扯皮，排班表 + 课时流水 + 提成自动算，单店 199/月。', '凡是涉及「钱算不清」的环节，老板都愿意付钱。', 'r/smallbusiness', '本地生活,工具', 830, 'inbox']
+  ];
+  for (const r of rows) {
+    newCard({
+      title: r[0], summary: r[1], takeaway: r[2], source: r[3],
+      sourceUrl: 'https://www.reddit.com/' + r[3],
+      tags: r[4], score: r[5], status: r[6]
+    });
+  }
+}
+
+/* ---------------- HTTP 工具 ---------------- */
+function sendJSON(res, code, data) {
+  const body = JSON.stringify(data, null, 2);
+  res.writeHead(code, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Content-Length': Buffer.byteLength(body),
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Methods': 'GET,POST,PATCH,DELETE,OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type'
+  });
+  res.end(body);
+}
+
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > 8 * 1024 * 1024) { reject(new Error('请求体超过 8MB')); req.destroy(); return; }
+      chunks.push(c);
+    });
+    req.on('end', () => {
+      const raw = Buffer.concat(chunks).toString('utf8');
+      if (!raw.trim()) return resolve({});
+      try { resolve(JSON.parse(raw)); } catch (e) { reject(new Error('JSON 格式不正确')); }
+    });
+    req.on('error', reject);
+  });
+}
+
+/* ---------------- API ---------------- */
+const routes = [];
+function route(method, pattern, handler) {
+  const keys = [];
+  const regex = new RegExp('^' + pattern.replace(/:[A-Za-z]+/g, (m) => {
+    keys.push(m.slice(1));
+    return '([^/]+)';
+  }) + '$');
+  routes.push({ method, regex, keys, handler });
+}
+
+route('GET', '/api/health', (req, res) => {
+  sendJSON(res, 200, { ok: true, app: APP_NAME, version: APP_VERSION, cards: db.cards.length, dataFile: DATA_FILE });
+});
+
+route('GET', '/api/stats', (req, res) => {
+  const byStatus = {};
+  Object.keys(STATUS).forEach((k) => { byStatus[k] = 0; });
+  const tags = {};
+  db.cards.forEach((c) => {
+    byStatus[c.status] = (byStatus[c.status] || 0) + 1;
+    c.tags.forEach((t) => { tags[t] = (tags[t] || 0) + 1; });
+  });
+  sendJSON(res, 200, { ok: true, total: db.cards.length, byStatus, tags });
+});
+
+route('GET', '/api/cards', (req, res, ctx) => {
+  const q = (ctx.query.get('q') || '').trim().toLowerCase();
+  const tag = ctx.query.get('tag') || '';
+  const status = ctx.query.get('status') || '';
+  let list = db.cards.slice().sort((a, b) => b.id - a.id);
+  if (status) list = list.filter((c) => c.status === status);
+  if (tag) list = list.filter((c) => c.tags.includes(tag));
+  if (q) {
+    list = list.filter((c) =>
+      (c.title + c.summary + c.takeaway + c.source + c.note + c.tags.join(' ')).toLowerCase().includes(q));
+  }
+  sendJSON(res, 200, { ok: true, count: list.length, cards: list });
+});
+
+route('GET', '/api/cards/:id', (req, res, ctx) => {
+  const c = db.cards.find((x) => String(x.id) === String(ctx.params.id));
+  if (!c) return sendJSON(res, 404, { ok: false, error: '卡片不存在' });
+  sendJSON(res, 200, { ok: true, card: c });
+});
+
+route('POST', '/api/cards', (req, res, ctx) => {
+  const body = ctx.body;
+  if (Array.isArray(body)) {
+    const created = [];
+    for (const item of body) {
+      if (!item || !String(item.title || '').trim()) continue;
+      created.push(newCard(item));
+    }
+    save();
+    return sendJSON(res, 201, { ok: true, created: created.length, cards: created });
+  }
+  if (!String(body.title || '').trim()) return sendJSON(res, 400, { ok: false, error: 'title 不能为空' });
+  const card = newCard(body);
+  save();
+  sendJSON(res, 201, { ok: true, card });
+});
+
+route('PATCH', '/api/cards/:id', (req, res, ctx) => {
+  const c = db.cards.find((x) => String(x.id) === String(ctx.params.id));
+  if (!c) return sendJSON(res, 404, { ok: false, error: '卡片不存在' });
+  const b = ctx.body;
+  ['title', 'summary', 'takeaway', 'source', 'sourceUrl', 'note'].forEach((k) => {
+    if (b[k] !== undefined) c[k] = String(b[k]).trim();
+  });
+  if (b.tags !== undefined) {
+    c.tags = Array.isArray(b.tags)
+      ? b.tags.map((x) => String(x).trim()).filter(Boolean)
+      : String(b.tags).split(/[,，\s]+/).map((x) => x.trim()).filter(Boolean);
+  }
+  if (b.score !== undefined) c.score = Number(b.score) || 0;
+  if (b.status !== undefined) {
+    if (!STATUS[b.status]) return sendJSON(res, 400, { ok: false, error: 'status 只能是 ' + Object.keys(STATUS).join('/') });
+    c.status = b.status;
+  }
+  c.updatedAt = now();
+  save();
+  sendJSON(res, 200, { ok: true, card: c });
+});
+
+route('DELETE', '/api/cards/:id', (req, res, ctx) => {
+  const i = db.cards.findIndex((x) => String(x.id) === String(ctx.params.id));
+  if (i < 0) return sendJSON(res, 404, { ok: false, error: '卡片不存在' });
+  const [removed] = db.cards.splice(i, 1);
+  save();
+  sendJSON(res, 200, { ok: true, deleted: removed.id });
+});
+
+route('GET', '/api/tags', (req, res) => {
+  const set = {};
+  db.cards.forEach((c) => c.tags.forEach((t) => { set[t] = (set[t] || 0) + 1; }));
+  sendJSON(res, 200, { ok: true, tags: Object.keys(set).map((t) => ({ tag: t, count: set[t] })) });
+});
+
+route('GET', '/api/statuses', (req, res) => {
+  sendJSON(res, 200, { ok: true, statuses: STATUS });
+});
+
+route('GET', '/api/export', (req, res) => {
+  res.writeHead(200, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Content-Disposition': 'attachment; filename="cluewell-cards.json"'
+  });
+  res.end(JSON.stringify({ exportedAt: now(), cards: db.cards }, null, 2));
+});
+
+route('POST', '/api/import', (req, res, ctx) => {
+  const body = ctx.body;
+  const list = Array.isArray(body) ? body : (body.cards || []);
+  if (!Array.isArray(list) || !list.length) return sendJSON(res, 400, { ok: false, error: '没有可导入的卡片' });
+  let created = 0;
+  for (const item of list) {
+    if (!item || !String(item.title || '').trim()) continue;
+    newCard(item);
+    created++;
+  }
+  save();
+  sendJSON(res, 200, { ok: true, imported: created, total: db.cards.length });
+});
+
+/* ---------------- 静态文件 ---------------- */
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.ico': 'image/x-icon'
+};
+
+function serveStatic(res, pathname) {
+  let rel = decodeURIComponent(pathname);
+  if (rel === '/' ) rel = '/index.html';
+  if (rel === '/docs' || rel === '/docs/') rel = '/docs.html';
+  const filePath = path.normalize(path.join(PUBLIC_DIR, rel));
+  if (!filePath.startsWith(PUBLIC_DIR)) { res.writeHead(403); return res.end('forbidden'); }
+  fs.readFile(filePath, (err, data) => {
+    if (err) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('404 not found'); }
+    res.writeHead(200, {
+      'Content-Type': MIME[path.extname(filePath)] || 'application/octet-stream',
+      'Cache-Control': 'no-cache'
+    });
+    res.end(data);
+  });
+}
+
+/* ---------------- 启动 ---------------- */
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://' + (req.headers.host || 'localhost'));
+
+  if (req.method === 'OPTIONS') {
+    res.writeHead(204, {
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Methods': 'GET,POST,PATCH,DELETE,OPTIONS',
+      'Access-Control-Allow-Headers': 'Content-Type'
+    });
+    return res.end();
+  }
+
+  if (!url.pathname.startsWith('/api/')) return serveStatic(res, url.pathname);
+
+  for (const r of routes) {
+    if (r.method !== req.method) continue;
+    const m = r.regex.exec(url.pathname);
+    if (!m) continue;
+    const params = {};
+    r.keys.forEach((k, i) => { params[k] = decodeURIComponent(m[i + 1]); });
+    let body = {};
+    if (req.method === 'POST' || req.method === 'PATCH' || req.method === 'PUT') {
+      try { body = await readBody(req); } catch (e) { return sendJSON(res, 400, { ok: false, error: e.message }); }
+    }
+    try {
+      r.handler(req, res, { params, body, query: url.searchParams });
+    } catch (e) {
+      console.error(e);
+      if (!res.headersSent) sendJSON(res, 500, { ok: false, error: '服务器错误' });
+    }
+    return;
+  }
+  sendJSON(res, 404, { ok: false, error: '接口不存在，见 /docs' });
+});
+
+function bind(server, port, attempt = 0) {
+  return new Promise((resolve, reject) => {
+    const onError = (err) => {
+      server.removeListener('error', onError);
+      if (err.code === 'EADDRINUSE' && attempt < 20) {
+        resolve(bind(server, port + 1, attempt + 1));
+      } else {
+        reject(err);
+      }
+    };
+    server.once('error', onError);
+    server.listen(port, HOST, () => {
+      server.removeListener('error', onError);
+      resolve(port);
+    });
+  });
+}
+
+function openBrowser(url) {
+  const open = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'start ""' : 'xdg-open';
+  try { require('node:child_process').exec(open + ' ' + url); } catch (e) {}
+}
+
+function banner(port) {
+  const base = 'http://' + HOST + ':' + port;
+  console.log('');
+  console.log('  ' + APP_NAME + ' v' + APP_VERSION + ' 已启动');
+  console.log('  ────────────────────────────────────────');
+  console.log('  界面    ' + base + '/');
+  console.log('  API     ' + base + '/api');
+  console.log('  文档    ' + base + '/docs');
+  console.log('  数据    ' + DATA_FILE);
+  console.log('  ────────────────────────────────────────');
+  console.log('  按 Ctrl+C 停止');
+  console.log('');
+}
+
+/** 启动 HTTP 服务，返回 { server, port, dataFile, url } */
+async function start(port = DEFAULT_PORT, options = {}) {
+  loadDB();
+  const port2 = await bind(server, port);
+  const url = 'http://' + HOST + ':' + port2;
+  if (options.quiet !== true) banner(port2);
+  if (options.open) openBrowser(url);
+  return { server, port: port2, dataFile: DATA_FILE, url };
+}
+
+module.exports = { start, loadDB, save, STATUS, DATA_FILE, PUBLIC_DIR };
+
+if (require.main === module) {
+  const startPort = Number(process.env.CLUEWELL_PORT || 7788);
+  start(startPort, { open: process.argv.includes('--open') });
+  process.on('SIGINT', () => { save(); console.log('\n已保存，再见。'); process.exit(0); });
+}

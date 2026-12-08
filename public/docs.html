@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>API 文档 · Cluewell</title>
+<style>
+  * { box-sizing: border-box; }
+  :root {
+    --bg: #fbfaf8; --card: #fff; --ink: #17181c; --ink2: #3f4249;
+    --muted: #7c7f87; --line: #e8e4dd; --accent: #e0532a;
+  }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB",
+      "Microsoft YaHei", "Segoe UI", sans-serif;
+    font-size: 15px; line-height: 1.65; -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 44px 24px 90px; }
+  a { color: var(--accent); }
+  h1 {
+    font-family: "Songti SC", "Noto Serif SC", serif;
+    font-size: 32px; margin: 0 0 8px; letter-spacing: -.02em;
+  }
+  .lead { color: var(--muted); margin: 0 0 6px; }
+  .base {
+    display: inline-block; margin: 14px 0 34px; padding: 7px 12px;
+    background: #fff; border: 1px solid var(--line); border-radius: 8px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px;
+  }
+  h2 {
+    font-size: 18px; margin: 38px 0 12px; padding-bottom: 8px;
+    border-bottom: 1px solid var(--line);
+  }
+  .ep {
+    background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+    padding: 16px 18px; margin-bottom: 12px;
+  }
+  .ep-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .m {
+    font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 5px;
+    letter-spacing: .04em; font-family: ui-monospace, Menlo, monospace;
+  }
+  .get { background: #e8f2fd; color: #1d4ed8; }
+  .post { background: #e7f8ee; color: #15803d; }
+  .patch { background: #fdf3e2; color: #b45309; }
+  .del { background: #fdeceb; color: #b3352a; }
+  .path { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13.5px; font-weight: 600; }
+  .desc { color: var(--muted); font-size: 13.5px; margin: 8px 0 0; }
+  pre {
+    background: #1d1f24; color: #e6e8ec; padding: 13px 15px; border-radius: 10px;
+    overflow-x: auto; font-size: 12.8px; line-height: 1.6; margin: 10px 0 0;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  code.inline {
+    background: #f1eee8; padding: 1px 6px; border-radius: 5px; font-size: 13px;
+    font-family: ui-monospace, Menlo, monospace;
+  }
+  table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 14px; }
+  th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 12.5px; color: var(--muted); font-weight: 600; }
+  td code { font-family: ui-monospace, Menlo, monospace; font-size: 13px; color: #8a3d20; }
+  .note {
+    background: #fffaf0; border: 1px solid #f0e2c8; color: #8a6b32;
+    padding: 11px 14px; border-radius: 10px; font-size: 13.5px; margin-top: 18px;
+  }
+  footer { color: #a8a49c; font-size: 12.5px; margin-top: 50px; padding-top: 18px; border-top: 1px solid var(--line); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>API 文档</h1>
+  <p class="lead">本机接口，无需鉴权。所有请求和响应都是 JSON。</p>
+  <div class="base" id="base">http://127.0.0.1:7788/api</div>
+
+  <h2>字段说明</h2>
+  <table>
+    <tr><th>字段</th><th>类型</th><th>说明</th></tr>
+    <tr><td><code>title</code></td><td>string</td><td><b>必填</b>，一句话说清这个商机</td></tr>
+    <tr><td><code>summary</code></td><td>string</td><td>原始讨论的内容与结果</td></tr>
+    <tr><td><code>takeaway</code></td><td>string</td><td>你的判断：为什么值得做</td></tr>
+    <tr><td><code>source</code></td><td>string</td><td>来源标识，如 r/SideProject</td></tr>
+    <tr><td><code>sourceUrl</code></td><td>string</td><td>原文链接</td></tr>
+    <tr><td><code>tags</code></td><td>string[]</td><td>标签数组；传字符串会用逗号/空格切分</td></tr>
+    <tr><td><code>score</code></td><td>number</td><td>热度，默认 0</td></tr>
+    <tr><td><code>status</code></td><td>string</td><td><code>inbox</code> 待看 / <code>reviewing</code> 评估中 / <code>doing</code> 跟进中 / <code>done</code> 已落地 / <code>dropped</code> 已放弃</td></tr>
+    <tr><td><code>note</code></td><td>string</td><td>你的备注、下一步</td></tr>
+  </table>
+
+  <h2>接口</h2>
+
+  <div class="ep">
+    <div class="ep-head"><span class="m get">GET</span><span class="path">/api/health</span></div>
+    <p class="desc">健康检查，返回版本、卡片数量、数据文件路径。</p>
+  </div>
+
+  <div class="ep">
+    <div class="ep-head"><span class="m get">GET</span><span class="path">/api/cards</span></div>
+    <p class="desc">查询卡片列表，按 id 倒序。支持三个查询参数，可组合。</p>
+    <table>
+      <tr><th>参数</th><th>说明</th></tr>
+      <tr><td><code>q</code></td><td>关键词，匹配标题/摘要/点评/来源/备注/标签</td></tr>
+      <tr><td><code>status</code></td><td>按状态过滤</td></tr>
+      <tr><td><code>tag</code></td><td>按标签过滤</td></tr>
+    </table>
+    <pre>curl "http://127.0.0.1:7788/api/cards?status=reviewing&amp;tag=SaaS"</pre>
+  </div>
+
+  <div class="ep">
+    <div class="ep-head"><span class="m post">POST</span><span class="path">/api/cards</span></div>
+    <p class="desc">新建一条。请求体可以直接是一个对象，也可以是一个数组（批量创建）。</p>
+    <pre>curl -X POST http://127.0.0.1:7788/api/cards \
+  -H "Content-Type: application/json" \
+  -d '{
+    "title": "给宠物医院做排队叫号",
+    "summary": "3 家诊所愿意付 199/月，护士每天要花 1 小时叫号。",
+    "takeaway": "流程里最耗人工的那一步，最容易被买单。",
+    "source": "r/smallbusiness",
+    "sourceUrl": "https://www.reddit.com/r/smallbusiness/comments/xxx",
+    "tags": ["工具", "实体"],
+    "status": "reviewing"
+  }'</pre>
+  </div>
+
+  <div class="ep">
+    <div class="ep-head"><span class="m post">POST</span><span class="path">/api/import</span></div>
+    <p class="desc">批量导入。接受数组，或 <code>{ "cards": [...] }</code>。用于把抓取脚本的结果一次灌进来。</p>
+    <pre>curl -X POST http://127.0.0.1:7788/api/import \
+  -H "Content-Type: application/json" \
+  -d '[{"title":"A"},{"title":"B"}]'</pre>
+  </div>
+
+  <div class="ep">
+    <div class="ep-head"><span class="m get">GET</span><span class="path">/api/cards/:id</span></div>
+    <p class="desc">读取单条详情。</p>
+  </div>
+
+  <div class="ep">
+    <div class="ep-head"><span class="m patch">PATCH</span><span class="path">/api/cards/:id</span></div>
+    <p class="desc">局部更新，只传要改的字段。</p>
+    <pre>curl -X PATCH http://127.0.0.1:7788/api/cards/3 \
+  -H "Content-Type: application/json" \
+  -d '{"status":"doing","note":"周五联系商家"}'</pre>
+  </div>
+
+  <div class="ep">
+    <div class="ep-head"><span class="m del">DELETE</span><span class="path">/api/cards/:id</span></div>
+    <p class="desc">删除一条。</p>
+  </div>
+
+  <div class="ep">
+    <div class="ep-head"><span class="m get">GET</span><span class="path">/api/tags</span></div>
+    <p class="desc">所有标签及使用次数。</p>
+  </div>
+
+  <div class="ep">
+    <div class="ep-head"><span class="m get">GET</span><span class="path">/api/stats</span></div>
+    <p class="desc">总数、各状态数量、标签分布。</p>
+  </div>
+
+  <div class="ep">
+    <div class="ep-head"><span class="m get">GET</span><span class="path">/api/export</span></div>
+    <p class="desc">导出全量 JSON，可直接下载做备份。</p>
+  </div>
+
+  <div class="note">
+    接口只监听 <code>127.0.0.1</code>，外部机器访问不到。要让同一局域网的其他设备调用，需要把 <code>server.js</code> 里的 <code>HOST</code> 改成 <code>0.0.0.0</code>，并自行注意安全。
+  </div>
+
+  <footer>
+    Cluewell · 数据保存在 <code>~/.cluewell/cluewell.json</code>，直接复制这个文件即可备份或迁移。
+  </footer>
+</div>
+
+<script>
+  document.getElementById('base').textContent = 'http://' + location.host + '/api';
+</script>
+</body>
+</html>
