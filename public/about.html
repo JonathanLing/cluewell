@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>关于 · Cluewell</title>
+<style>
+  * { box-sizing: border-box; }
+  :root {
+    --bg: #fbfaf8; --card: #fff; --ink: #17181c; --ink2: #3f4249;
+    --muted: #7c7f87; --line: #e8e4dd; --accent: #e0532a; --accent-soft: #fdf1ec;
+  }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB",
+      "Microsoft YaHei", "Segoe UI", sans-serif;
+    font-size: 15px; line-height: 1.65; -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 720px; margin: 0 auto; padding: 44px 24px 80px; }
+  a { color: inherit; text-decoration: none; }
+  .top { display: flex; align-items: center; gap: 12px; margin-bottom: 26px; }
+  .mark {
+    width: 44px; height: 44px; border-radius: 12px; flex: none;
+    background: linear-gradient(140deg, var(--accent), #f09030);
+    color: #fff; display: flex; align-items: center; justify-content: center;
+    font-size: 22px; font-weight: 800;
+  }
+  h1 {
+    font-family: "Songti SC", "Noto Serif SC", serif;
+    font-size: 30px; margin: 0; letter-spacing: -.02em;
+  }
+  .ver {
+    display: inline-block; font-size: 12.5px; font-weight: 600; color: #6b6862;
+    background: #f2efe9; border: 1px solid var(--line);
+    padding: 1px 8px; border-radius: 999px; margin-left: 8px; vertical-align: 6px;
+  }
+  .lead { color: var(--muted); margin: 6px 0 0; }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+    padding: 20px 22px; margin-top: 18px;
+  }
+  .card h2 {
+    font-size: 13px; letter-spacing: .05em; color: #a8a49c; text-transform: uppercase;
+    margin: 0 0 14px; font-weight: 700;
+  }
+  .row { display: flex; align-items: center; gap: 12px; padding: 9px 0; }
+  .row + .row { border-top: 1px dashed var(--line); }
+  .row .k { width: 92px; flex: none; font-size: 13px; color: var(--muted); }
+  .row .v { flex: 1; min-width: 0; word-break: break-all; }
+  .row .v b { font-size: 15.5px; font-weight: 650; letter-spacing: -.01em; }
+  .row .v small { display: block; color: #a8a49c; font-size: 12.5px; font-weight: 400; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 6px; flex: none;
+    padding: 7px 13px; border-radius: 9px; font-size: 13.5px; font-weight: 600;
+    border: 1px solid var(--line); background: #fff; color: var(--ink2); transition: .15s;
+  }
+  .btn:hover { border-color: #d3cec5; background: #fdfcfa; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.primary:hover { filter: brightness(.95); }
+  .path {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px;
+    color: #6b6862; background: #f7f4ef; border: 1px solid var(--line);
+    border-radius: 8px; padding: 7px 10px; word-break: break-all;
+  }
+  .note { color: #a8a49c; font-size: 12.5px; margin: 14px 0 0; }
+  footer { margin-top: 30px; text-align: center; color: #b3ada2; font-size: 12.5px; }
+  .or { color: #cfcabf; margin: 0 6px; }
+  @media (max-width: 560px) {
+    .wrap { padding: 30px 18px 60px; }
+    .row { flex-wrap: wrap; gap: 8px; }
+    .row .k { width: 100%; }
+    .row .v { flex: 1 1 100%; order: 2; }
+    .row .btn { order: 3; margin-left: auto; }
+    h1 { font-size: 26px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="top">
+    <div class="mark">C</div>
+    <div>
+      <h1>Cluewell<span class="ver" id="ver">v—</span></h1>
+      <p class="lead">把 Reddit / 论坛里看到的商机存成卡片、按状态推进的本地小工具。不登录、不上云，数据只在你自己的电脑上。</p>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>作者与联系方式</h2>
+
+    <div class="row">
+      <span class="k">官网</span>
+      <div class="v">
+        <b>unidevsoft.com.cn</b>
+        <small>uniDevSoft · 定制开发与工具</small>
+      </div>
+      <a class="btn primary" href="https://unidevsoft.com.cn" target="_blank" rel="noopener">打开官网</a>
+    </div>
+
+    <div class="row">
+      <span class="k">邮箱</span>
+      <div class="v">
+        <b>lingsenqiang@unidevsoft.com.cn</b>
+        <small>问题反馈、定制需求都可以直接发这里</small>
+      </div>
+      <a class="btn" href="mailto:lingsenqiang@unidevsoft.com.cn?subject=Cluewell%20%E5%8F%8D%E9%A6%88" target="_blank" rel="noopener">写邮件</a>
+    </div>
+
+    <p class="note">链接会用系统默认浏览器 / 邮件程序打开，不会在应用内新开窗口。</p>
+  </div>
+
+  <div class="card">
+    <h2>本地数据</h2>
+    <div class="row">
+      <span class="k">数据文件</span>
+      <div class="v"><div class="path" id="dataFile">—</div></div>
+    </div>
+    <div class="row">
+      <span class="k">接收目录</span>
+      <div class="v"><div class="path" id="inboxDir">—</div></div>
+    </div>
+    <p class="note">备份就是复制这个数据文件；换机器把它拷到同一位置即可。</p>
+  </div>
+
+  <footer>
+    <a href="/">← 回到卡片列表</a>
+    <span class="or">·</span>
+    <a href="/docs">API 文档</a>
+    <span class="or">·</span>
+    <a href="/collect">AI 抓取</a>
+    <div style="margin-top:10px">Cluewell is built by uniDevSoft</div>
+  </footer>
+
+</div>
+
+<script>
+fetch('/api/health').then(function (r) { return r.json(); }).then(function (d) {
+  document.getElementById('ver').textContent = 'v' + (d.version || '—');
+  document.getElementById('dataFile').textContent = d.dataFile || '—';
+  document.getElementById('inboxDir').textContent = d.inboxDir || '—';
+}).catch(function () {});
+</script>
+</body>
+</html>

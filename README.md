@@ -29,6 +29,8 @@ curl -fsSL https://raw.githubusercontent.com/JonathanLing/cluewell/main/install.
 
 状态流转：待看 → 评估中 → 跟进中 → 已落地／已放弃。
 
+右上角「关于」是联系作者页：当前版本号、官网 `unidevsoft.com.cn`、邮箱 `lingsenqiang@unidevsoft.com.cn`，链接点击直接用系统浏览器 / 邮件程序打开。
+
 左侧是导航栏：**状态筛选**（全部／待看／评估中／跟进中／已落地／已放弃，带数量）、标签、**关注关键词**、**接收目录**。
 
 右侧是卡片列表，右上角可切「最新／热度」。
@@ -132,6 +134,7 @@ public/index.html    卡片管理界面
 public/app.js        前端逻辑
 public/collect.html  AI 抓取提示词生成页
 public/docs.html     API 文档页
+public/about.html    关于 / 联系作者（版本号、官网、邮箱）
 build/               三平台图标
 ```
 

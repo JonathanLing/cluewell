@@ -95,6 +95,12 @@ function buildMenu() {
       label: '帮助',
       submenu: [
         {
+          label: '关于作者 / 联系我',
+          click: () => {
+            if (srv) shell.openExternal(srv.url + '/about');
+          }
+        },
+        {
           label: '接口说明',
           click: () => {
             if (srv) shell.openExternal(srv.url + '/docs');

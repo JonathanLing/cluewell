@@ -508,6 +508,7 @@ function serveStatic(res, pathname) {
   if (rel === '/' ) rel = '/index.html';
   if (rel === '/docs' || rel === '/docs/') rel = '/docs.html';
   if (rel === '/collect' || rel === '/collect/') rel = '/collect.html';
+  if (rel === '/about' || rel === '/about/') rel = '/about.html';
   const filePath = path.normalize(path.join(PUBLIC_DIR, rel));
   if (!filePath.startsWith(PUBLIC_DIR)) { res.writeHead(403); return res.end('forbidden'); }
   fs.readFile(filePath, (err, data) => {
