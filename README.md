@@ -5,15 +5,17 @@
 
 同一套代码可以打出 macOS、Windows、Linux 三个版本。
 
-## 安装
+## 下载
 
-| 平台 | 文件 | 说明 |
+最新版见 [Releases](https://github.com/JonathanLing/cluewell/releases/latest)，点 Assets 里的文件即可下载；也可以直接用下面的直链：
+
+| 平台 | 直接下载 | 说明 |
 | --- | --- | --- |
-| macOS（Apple 芯片） | `Cluewell-1.2.0-mac-arm64.dmg` | 打开后把 Cluewell 拖进 Applications |
-| macOS（Intel） | `Cluewell-1.2.0-mac-x64.dmg` | 同上 |
-| Windows 64 位 | `Cluewell-1.2.0-win-x64-setup.exe` | 安装版，可选安装目录、建桌面快捷方式 |
-| Windows 免安装 | `Cluewell-1.2.0-win-x64-portable.exe` | 单文件，双击即用，可放 U 盘 |
-| Linux | `Cluewell-1.2.0-linux-x86_64.AppImage` | `chmod +x` 后直接运行 |
+| macOS（Apple 芯片） | [Cluewell-1.2.0-mac-arm64.dmg](https://github.com/JonathanLing/cluewell/releases/download/v1.2.0/Cluewell-1.2.0-mac-arm64.dmg) | 打开后把 Cluewell 拖进 Applications |
+| macOS（Intel） | [Cluewell-1.2.0-mac-x64.dmg](https://github.com/JonathanLing/cluewell/releases/download/v1.2.0/Cluewell-1.2.0-mac-x64.dmg) | 同上 |
+| Windows 64 位 | [Cluewell-1.2.0-win-x64-setup.exe](https://github.com/JonathanLing/cluewell/releases/download/v1.2.0/Cluewell-1.2.0-win-x64-setup.exe) | 安装版，可选安装目录、建桌面快捷方式 |
+| Windows 免安装 | [Cluewell-1.2.0-win-x64-portable.exe](https://github.com/JonathanLing/cluewell/releases/download/v1.2.0/Cluewell-1.2.0-win-x64-portable.exe) | 单文件，双击即用，可放 U 盘 |
+| Linux | [Cluewell-1.2.0-linux-x86_64.AppImage](https://github.com/JonathanLing/cluewell/releases/download/v1.2.0/Cluewell-1.2.0-linux-x86_64.AppImage) | `chmod +x` 后直接运行 |
 
 macOS 用户可以一行装（会自动取最新 Release 并放进 `/Applications`）：
 

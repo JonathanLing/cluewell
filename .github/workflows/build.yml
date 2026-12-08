@@ -33,9 +33,9 @@ jobs:
       - run: npm ci
 
       - name: Build
-        run: npm run ${{ matrix.script }}
+        # 只出包，不发布：避免 electron-builder 在 tag 上自动上传时与 release 作业抢
+        run: npm run ${{ matrix.script }} -- --publish never
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CSC_IDENTITY_AUTO_DISCOVERY: false
 
       - uses: actions/upload-artifact@v4
