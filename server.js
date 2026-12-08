@@ -19,6 +19,7 @@ const DATA_DIR = process.env.CLUEWELL_HOME || process.env.BOON_HOME || path.join
 const DATA_FILE = path.join(DATA_DIR, 'cluewell.json');
 const DEFAULT_PORT = Number(process.env.CLUEWELL_PORT || process.env.BOON_PORT || 7788);
 const HOST = '127.0.0.1';
+let CURRENT_PORT = DEFAULT_PORT;
 
 /* ---------------- 存储 ---------------- */
 const STATUS = {
@@ -85,6 +86,67 @@ function newCard(input) {
   };
   db.cards.push(card);
   return card;
+}
+
+/** 批量写入，按 sourceUrl / title 去重；返回 { created, skipped } */
+function importList(list) {
+  const seenUrl = new Set(db.cards.map((c) => c.sourceUrl).filter(Boolean));
+  const seenTitle = new Set(db.cards.map((c) => c.title));
+  let created = 0;
+  let skipped = 0;
+  for (const item of list) {
+    if (!item || !String(item.title || '').trim()) { skipped++; continue; }
+    const url = String(item.sourceUrl || item.url || '').trim();
+    const title = String(item.title).trim();
+    if ((url && seenUrl.has(url)) || seenTitle.has(title)) { skipped++; continue; }
+    newCard(item);
+    if (url) seenUrl.add(url);
+    seenTitle.add(title);
+    created++;
+  }
+  return { created, skipped };
+}
+
+/** 监听投递目录：任何工具把 JSON 丢进 ~/.cluewell/inbox/ 就自动入库 */
+function watchInbox() {
+  const dir = path.join(DATA_DIR, 'inbox');
+  const doneDir = path.join(dir, 'imported');
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    fs.mkdirSync(doneDir, { recursive: true });
+  } catch (e) { return; }
+
+  const pending = new Set();
+  const scan = () => {
+    let files = [];
+    try { files = fs.readdirSync(dir).filter((f) => f.endsWith('.json') && !f.startsWith('.')); } catch (e) { return; }
+    for (const f of files) {
+      const full = path.join(dir, f);
+      if (pending.has(full)) continue;
+      pending.add(full);
+      // 等 150ms 确认文件写完再读
+      setTimeout(() => {
+        pending.delete(full);
+        if (!fs.existsSync(full)) return;
+        try {
+          const parsed = JSON.parse(fs.readFileSync(full, 'utf8'));
+          const list = Array.isArray(parsed) ? parsed : (parsed.cards || []);
+          const { created, skipped } = importList(list);
+          save();
+          fs.renameSync(full, path.join(doneDir, Date.now() + '-' + f));
+          console.log('[inbox] ' + f + ' → 新增 ' + created + '，跳过 ' + skipped);
+        } catch (e) {
+          try { fs.renameSync(full, path.join(doneDir, 'error-' + Date.now() + '-' + f)); } catch (_) {}
+          console.error('[inbox] ' + f + ' 解析失败：' + e.message);
+        }
+      }, 150);
+    }
+  };
+  scan();
+  setInterval(scan, 4000);
+  try {
+    fs.watch(dir, () => setTimeout(scan, 200));
+  } catch (e) {}
 }
 
 function seed() {
@@ -172,9 +234,11 @@ route('GET', '/api/cards', (req, res, ctx) => {
   const q = (ctx.query.get('q') || '').trim().toLowerCase();
   const tag = ctx.query.get('tag') || '';
   const status = ctx.query.get('status') || '';
+  const sourceUrl = (ctx.query.get('sourceUrl') || '').trim();
   let list = db.cards.slice().sort((a, b) => b.id - a.id);
   if (status) list = list.filter((c) => c.status === status);
   if (tag) list = list.filter((c) => c.tags.includes(tag));
+  if (sourceUrl) list = list.filter((c) => c.sourceUrl === sourceUrl);
   if (q) {
     list = list.filter((c) =>
       (c.title + c.summary + c.takeaway + c.source + c.note + c.tags.join(' ')).toLowerCase().includes(q));
@@ -254,17 +318,45 @@ route('GET', '/api/export', (req, res) => {
 });
 
 route('POST', '/api/import', (req, res, ctx) => {
-  const body = ctx.body;
-  const list = Array.isArray(body) ? body : (body.cards || []);
-  if (!Array.isArray(list) || !list.length) return sendJSON(res, 400, { ok: false, error: '没有可导入的卡片' });
-  let created = 0;
-  for (const item of list) {
-    if (!item || !String(item.title || '').trim()) continue;
-    newCard(item);
-    created++;
-  }
+  const body = Array.isArray(ctx.body) ? { cards: ctx.body } : (ctx.body || {});
+  const list = Array.isArray(body.cards) ? body.cards : [];
+  if (!list.length) return sendJSON(res, 400, { ok: false, error: '没有可导入的卡片' });
+  const dedupe = body.dedupe !== false; // 默认去重，定时任务可反复跑
+  const { created, skipped } = dedupe ? importList(list) : { created: list.filter((i) => i && String(i.title || '').trim()).map((i) => newCard(i)).length, skipped: 0 };
   save();
-  sendJSON(res, 200, { ok: true, imported: created, total: db.cards.length });
+  sendJSON(res, 200, { ok: true, imported: created, skipped, total: db.cards.length });
+});
+
+route('GET', '/api/guide', (req, res) => {
+  const tags = {};
+  db.cards.forEach((c) => c.tags.forEach((t) => { tags[t] = (tags[t] || 0) + 1; }));
+  sendJSON(res, 200, {
+    ok: true,
+    app: APP_NAME,
+    version: APP_VERSION,
+    base: 'http://127.0.0.1:' + CURRENT_PORT,
+    cards: db.cards.length,
+    statuses: STATUS,
+    tags: Object.keys(tags),
+    fields: {
+      title: '必填，一句话说清这个商机，25 字以内',
+      summary: '原始讨论的内容与结果，80-140 字',
+      takeaway: '你的判断：为什么值得做，30-70 字',
+      source: '来源标识，如 r/SideProject',
+      sourceUrl: '原帖完整链接，用于去重',
+      tags: '2-3 个标签，优先复用 tags 列表里已有的',
+      score: '热度，填 upvotes 数',
+      status: '默认 inbox',
+      note: '你的备注，可留空'
+    },
+    endpoints: [
+      { method: 'GET', path: '/api/cards', desc: '查已有卡片，可用 q / status / tag / sourceUrl 过滤' },
+      { method: 'POST', path: '/api/import', desc: '批量写入，默认按 sourceUrl 与 title 去重' },
+      { method: 'POST', path: '/api/cards', desc: '写入单条' },
+      { method: 'PATCH', path: '/api/cards/:id', desc: '改状态或备注' },
+      { method: 'GET', path: '/api/export', desc: '导出全部' }
+    ]
+  });
 });
 
 /* ---------------- 静态文件 ---------------- */
@@ -282,6 +374,7 @@ function serveStatic(res, pathname) {
   let rel = decodeURIComponent(pathname);
   if (rel === '/' ) rel = '/index.html';
   if (rel === '/docs' || rel === '/docs/') rel = '/docs.html';
+  if (rel === '/collect' || rel === '/collect/') rel = '/collect.html';
   const filePath = path.normalize(path.join(PUBLIC_DIR, rel));
   if (!filePath.startsWith(PUBLIC_DIR)) { res.writeHead(403); return res.end('forbidden'); }
   fs.readFile(filePath, (err, data) => {
@@ -371,7 +464,9 @@ function banner(port) {
 async function start(port = DEFAULT_PORT, options = {}) {
   loadDB();
   const port2 = await bind(server, port);
+  CURRENT_PORT = port2;
   const url = 'http://' + HOST + ':' + port2;
+  watchInbox();
   if (options.quiet !== true) banner(port2);
   if (options.open) openBrowser(url);
   return { server, port: port2, dataFile: DATA_FILE, url };

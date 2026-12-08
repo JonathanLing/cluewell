@@ -88,6 +88,17 @@
     <tr><td><code>note</code></td><td>string</td><td>你的备注、下一步</td></tr>
   </table>
 
+  <h2>给 AI 用的入口</h2>
+  <div class="ep">
+    <div class="ep-head"><span class="m get">GET</span><span class="path">/api/guide</span></div>
+    <p class="desc">自描述接口：当前端口、字段要求、已有标签、端点清单。应用内「AI 抓取」页的提示词就是从这里取的信息。</p>
+  </div>
+  <div class="ep">
+    <div class="ep-head"><span class="m post">POST</span><span class="path">~/.cluewell/inbox/*.json</span></div>
+    <p class="desc">不调接口也能写入：把 JSON 文件丢进这个目录，Cluewell 每 4 秒扫一次，自动入库并去重，处理完挪到 <code>inbox/imported/</code>。适合能读写本机文件、但访问不到 HTTP 的工具。</p>
+    <pre>{"cards": [{"title": "A", "sourceUrl": "https://reddit.com/x"}]}</pre>
+  </div>
+
   <h2>接口</h2>
 
   <div class="ep">
@@ -97,12 +108,13 @@
 
   <div class="ep">
     <div class="ep-head"><span class="m get">GET</span><span class="path">/api/cards</span></div>
-    <p class="desc">查询卡片列表，按 id 倒序。支持三个查询参数，可组合。</p>
+    <p class="desc">查询卡片列表，按 id 倒序。支持四个查询参数，可组合。</p>
     <table>
       <tr><th>参数</th><th>说明</th></tr>
       <tr><td><code>q</code></td><td>关键词，匹配标题/摘要/点评/来源/备注/标签</td></tr>
       <tr><td><code>status</code></td><td>按状态过滤</td></tr>
       <tr><td><code>tag</code></td><td>按标签过滤</td></tr>
+      <tr><td><code>sourceUrl</code></td><td>按原帖链接精确匹配（查重常用）</td></tr>
     </table>
     <pre>curl "http://127.0.0.1:7788/api/cards?status=reviewing&amp;tag=SaaS"</pre>
   </div>
@@ -125,10 +137,10 @@
 
   <div class="ep">
     <div class="ep-head"><span class="m post">POST</span><span class="path">/api/import</span></div>
-    <p class="desc">批量导入。接受数组，或 <code>{ "cards": [...] }</code>。用于把抓取脚本的结果一次灌进来。</p>
+    <p class="desc">批量导入。接受数组，或 <code>{ "cards": [...], "dedupe": true }</code>。<b>默认按 <code>sourceUrl</code> 与 <code>title</code> 去重</b>，所以定时任务可以反复跑；传 <code>"dedupe": false</code> 强制写入。返回 <code>imported</code> 与 <code>skipped</code>。</p>
     <pre>curl -X POST http://127.0.0.1:7788/api/import \
   -H "Content-Type: application/json" \
-  -d '[{"title":"A"},{"title":"B"}]'</pre>
+  -d '{"dedupe":true,"cards":[{"title":"A","sourceUrl":"https://reddit.com/x"}]}'</pre>
   </div>
 
   <div class="ep">

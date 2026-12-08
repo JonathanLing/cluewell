@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>让 AI 每天帮你收集 · Cluewell</title>
+<style>
+  * { box-sizing: border-box; }
+  :root {
+    --bg: #fbfaf8; --card: #fff; --ink: #17181c; --ink2: #3f4249;
+    --muted: #7c7f87; --line: #e8e4dd; --accent: #e0532a;
+  }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB",
+      "Microsoft YaHei", "Segoe UI", sans-serif;
+    font-size: 15px; line-height: 1.65; -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 880px; margin: 0 auto; padding: 40px 24px 90px; }
+  a { color: var(--accent); }
+  h1 {
+    font-family: "Songti SC", "Noto Serif SC", serif;
+    font-size: 31px; margin: 0 0 8px; letter-spacing: -.02em;
+  }
+  .lead { color: var(--muted); margin: 0 0 26px; }
+  .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 22px; }
+  .tab {
+    border: 1px solid var(--line); background: #fff; color: var(--ink2);
+    padding: 8px 15px; border-radius: 999px; font-size: 14px; cursor: pointer;
+    font-family: inherit; transition: .15s;
+  }
+  .tab:hover { border-color: #d7d2c9; }
+  .tab.on { background: #1d1f24; color: #fff; border-color: #1d1f24; }
+  h2 { font-size: 17px; margin: 30px 0 10px; }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+    padding: 18px 20px; margin-bottom: 16px;
+  }
+  .badge {
+    display: inline-block; font-size: 11.5px; font-weight: 700; padding: 2px 8px;
+    border-radius: 6px; margin-right: 8px; vertical-align: 2px;
+  }
+  .b-auto { background: #e7f8ee; color: #15803d; }
+  .b-manual { background: #fdf3e2; color: #b45309; }
+  .toolbar { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0 8px; }
+  .btn {
+    border: 1px solid var(--line); background: #fff; color: var(--ink2);
+    padding: 7px 14px; border-radius: 9px; font-size: 13.5px; cursor: pointer;
+    font-family: inherit;
+  }
+  .btn:hover { border-color: #d7d2c9; }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn.primary:hover { filter: brightness(.95); }
+  textarea {
+    width: 100%; min-height: 330px; resize: vertical; border: 1px solid var(--line);
+    border-radius: 10px; padding: 14px; font-size: 13px; line-height: 1.7;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; background: #fcfbf9; color: var(--ink2);
+  }
+  pre {
+    background: #1d1f24; color: #e6e8ec; padding: 14px 16px; border-radius: 10px;
+    overflow-x: auto; font-size: 12.6px; line-height: 1.65; margin: 10px 0 0;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .note { color: var(--muted); font-size: 13.5px; margin: 10px 0 0; }
+  .warn {
+    background: #fff8ee; border: 1px solid #f2e2c8; color: #8a5a1e;
+    border-radius: 10px; padding: 11px 14px; font-size: 13.5px; margin: 12px 0 0;
+  }
+  .ok { color: #15803d; font-size: 13px; margin-left: 10px; opacity: 0; transition: .2s; }
+  .ok.show { opacity: 1; }
+  .hide { display: none; }
+  footer { margin-top: 34px; color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>让 AI 每天帮你捡线索</h1>
+  <p class="lead">
+    Cluewell 自带接口和投递目录，所以任何 AI 工具都能往里写数据 —— 选一个你手边有的，把下面这段提示词交给它，
+    让它在固定时间自己跑。
+  </p>
+
+  <div class="tabs" id="tabs"></div>
+
+  <div class="card">
+    <h2 style="margin-top:0" id="toolName">豆包</h2>
+    <p class="note" id="toolDesc" style="margin-top:0"></p>
+    <div class="warn" id="toolWarn"></div>
+
+    <div class="toolbar">
+      <button class="btn primary" id="copyBtn">复制提示词</button>
+      <span class="ok" id="okTip">已复制</span>
+      <button class="btn" id="dlBtn">下载 prompt.md</button>
+    </div>
+    <textarea id="prompt" spellcheck="false"></textarea>
+  </div>
+
+  <div class="card">
+    <h2 style="margin-top:0">怎么让它每天自动跑</h2>
+    <div id="sched"></div>
+  </div>
+
+  <footer>
+    提示词里的地址、标签都是从本机 <code>/api/guide</code> 实时取的，跟着你当前端口走。
+  </footer>
+</div>
+
+<script>
+const TOOLS = [
+  {
+    key: 'doubao',
+    name: '豆包',
+    mode: 'paste',
+    desc: '豆包的定时任务跑在云端，够不到你电脑上的 127.0.0.1，所以让它输出 JSON，你粘进 Cluewell 的「导入」里最快。',
+    warn: '云端的定时任务无法直连本机接口，这是网络位置决定的，不是权限问题。',
+    sched: `<p class="note" style="margin-top:0">1. 豆包 App → 左侧「定时任务」→ 新建任务</p>
+<p class="note">2. 时间设成每天 9:00，执行方式选自动</p>
+<p class="note">3. 把上面的提示词整段粘进去保存</p>
+<p class="note">4. 每天收到结果后，复制那段 JSON → 回到 Cluewell 点「导入」→ 粘贴 → 确认</p>`
+  },
+  {
+    key: 'workbuddy',
+    name: 'WorkBuddy',
+    mode: 'file',
+    desc: '桌面版能读写本机文件，所以让它把结果丢进投递目录，Cluewell 会自动收走 —— 不用管接口，也不用复制粘贴。',
+    warn: '如果你的 WorkBuddy 是网页版/云端任务，改用「豆包」那一栏的粘贴方式。',
+    sched: `<p class="note" style="margin-top:0">1. 在 WorkBuddy 里建一个每天 9:00 的定时任务</p>
+<p class="note">2. 提示词整段粘贴，保存</p>
+<p class="note">3. 它写进 <code>~/.cluewell/inbox/</code> 的 JSON 会在 4 秒内被 Cluewell 收走，处理完自动挪到 <code>imported/</code></p>`
+  },
+  {
+    key: 'claude',
+    name: 'Claude Code',
+    mode: 'local',
+    desc: '本机命令行 AI，能直接访问 127.0.0.1，最适合做全自动流水线：抓完直接 POST 进库。',
+    warn: '',
+    sched: `<p class="note" style="margin-top:0">把提示词存成一个文件，然后用 crontab 每天跑：</p>
+<pre>mkdir -p ~/cluewell-jobs
+# 把上面的提示词保存为 ~/cluewell-jobs/daily.md
+
+crontab -e
+# 加入这一行（每天 9:00）
+0 9 * * * cd ~ && claude -p "$(cat ~/cluewell-jobs/daily.md)" --allowedTools "WebFetch,Bash(curl:*),Read,Write" >> ~/cluewell-jobs/run.log 2>&1</pre>
+<p class="note">想立刻试一次，就直接在终端跑那行 <code>claude -p ...</code>。</p>`
+  },
+  {
+    key: 'cursor',
+    name: 'Cursor',
+    mode: 'local',
+    desc: 'Cursor 的命令行 agent 同样跑在本机，能直接调接口。用 cron 或 macOS 的 launchd 定时都行。',
+    warn: '',
+    sched: `<p class="note" style="margin-top:0">用 Cursor 的命令行 agent 配合 cron：</p>
+<pre>mkdir -p ~/cluewell-jobs
+# 提示词存为 ~/cluewell-jobs/daily.md
+
+crontab -e
+0 9 * * * cd ~ && cursor-agent -p "$(cat ~/cluewell-jobs/daily.md)" >> ~/cluewell-jobs/run.log 2>&1</pre>
+<p class="note">如果 <code>cursor-agent</code> 提示找不到命令，先在 Cursor 里执行一次「Install shell command」。</p>`
+  },
+  {
+    key: 'cron',
+    name: '任意脚本',
+    mode: 'local',
+    desc: '不依赖 AI 客户端：任何能发 HTTP 请求的东西（Python 爬虫、Node 脚本、n8n、快捷指令）都能往接口里灌。',
+    warn: '',
+    sched: `<p class="note" style="margin-top:0">最小可跑的脚本骨架：</p>
+<pre>import json, urllib.request
+
+cards = [{
+    "title": "给宠物医院做排队叫号",
+    "summary": "三家询价 199/月，现有方案是纸笔登记。",
+    "takeaway": "小而确定的痛点，销售周期短。",
+    "source": "r/smallbusiness",
+    "sourceUrl": "https://www.reddit.com/r/smallbusiness/comments/xxx",
+    "tags": ["工具", "实体"],
+    "score": 120
+}]
+
+req = urllib.request.Request(
+    "http://127.0.0.1:7788/api/import",
+    data=json.dumps({"dedupe": True, "cards": cards}).encode(),
+    headers={"Content-Type": "application/json"})
+print(urllib.request.urlopen(req).read().decode())</pre>
+<p class="note">存成 <code>collect.py</code>，然后 <code>0 9 * * * python3 ~/collect.py</code>。</p>`
+  }
+];
+
+let guide = { base: 'http://127.0.0.1:7788', tags: [] };
+let current = TOOLS[0];
+
+function modeBlock(mode) {
+  const base = guide.base;
+  if (mode === 'local') {
+    return `直接调用本机接口，服务已经在跑，不需要额外启动任何东西。
+
+POST ${base}/api/import
+Content-Type: application/json
+
+{
+  "dedupe": true,
+  "cards": [ { "title": "...", "summary": "...", "takeaway": "...", "source": "r/SideProject", "sourceUrl": "https://www.reddit.com/...", "tags": ["SaaS","副业"], "score": 320, "status": "inbox" } ]
+}
+
+等价命令：
+curl -X POST ${base}/api/import -H "Content-Type: application/json" -d @cards.json
+
+dedupe 默认就是 true，服务端会按 sourceUrl 和 title 去重，所以每天重复跑也不会产生重复卡片。`;
+  }
+  if (mode === 'file') {
+    return `你的运行环境能写本机文件，所以不用调接口，直接把结果写成文件：
+
+文件路径：~/.cluewell/inbox/$(date +%Y-%m-%d).json
+文件内容：{"cards": [ { 上面那些字段 } ]}
+
+Cluewell 每 4 秒扫一次这个目录，读到就自动入库、按 sourceUrl 和 title 去重，然后把文件挪到 ~/.cluewell/inbox/imported/。
+文件名随便起，只要是 .json 就行。`;
+  }
+  return `你的运行环境在云端，访问不到我电脑上的 127.0.0.1，所以不要尝试调用接口，也不要假装调用成功。
+
+做完之后，把结果输出成一段 JSON 代码块，格式：
+
+\`\`\`json
+{ "cards": [ { "title": "...", "summary": "...", "takeaway": "...", "source": "r/SideProject", "sourceUrl": "https://www.reddit.com/...", "tags": ["SaaS"], "score": 320 } ] }
+\`\`\`
+
+只要这一段 JSON，不要额外的解释文字，我自己会粘进 Cluewell 的「导入」。`;
+}
+
+function buildPrompt(tool) {
+  const tagHint = (guide.tags && guide.tags.length) ? guide.tags.slice(0, 14).join('、') : 'SaaS、工具、副业、内容、AI、实体、本地生活';
+  return `# 角色
+你是我的线索侦察员。任务是从 Reddit 找出值得做的小生意 / 小工具，写成卡片存进我本地的 Cluewell。
+
+# 今天要做的事
+1. 浏览这些版块：r/SideProject、r/SaaS、r/Entrepreneur、r/smallbusiness、r/InternetIsBeautiful
+2. 挑出最近 7 天、upvotes ≥ 50、一个人或小团队 3 个月内能做出 MVP 的具体生意或工具（不要"改变世界"的宏大愿景）
+3. 打开每个帖子的正文和高赞评论，把关键信息提炼成一张卡片
+4. 选质量最高的 8 条，按下面「写入方式」写进我的库
+5. 最后用一句话回报：新增 X 条、跳过 Y 条
+
+# 卡片字段
+- title      必填，25 字以内，说清"给谁做什么"
+- summary    80–140 字，写清原始讨论里的做法、具体数字、结果
+- takeaway   30–70 字，你的判断：为什么值得做，或者为什么别做
+- source     来源标识，如 r/SideProject
+- sourceUrl  原帖完整链接（去重靠它，必须有）
+- tags       2–3 个，优先从这些已有标签里选：${tagHint}
+- score      原帖 upvotes 数
+- status     inbox
+
+# 写入方式
+${modeBlock(tool.mode)}
+
+# 硬性要求
+- 不许编造链接、upvotes 或评论内容；拿不到就换一条，宁可少写
+- 不要重复写已经有 sourceUrl 的帖子
+- 只往库里加卡片，不要修改或删除已有卡片
+- 中文写，专有名词保留英文`;
+}
+
+function render() {
+  document.getElementById('toolName').textContent =
+    current.name + (current.mode === 'local' ? '：全自动' : current.mode === 'file' ? '：半自动（写文件）' : '：手动导入');
+  document.getElementById('toolDesc').textContent = current.desc;
+  const warnEl = document.getElementById('toolWarn');
+  if (current.warn) { warnEl.textContent = current.warn; warnEl.classList.remove('hide'); }
+  else { warnEl.classList.add('hide'); }
+  document.getElementById('sched').innerHTML = current.sched;
+  document.getElementById('prompt').value = buildPrompt(current);
+  document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.dataset.key === current.key));
+}
+
+function initTabs() {
+  const box = document.getElementById('tabs');
+  TOOLS.forEach((t) => {
+    const b = document.createElement('button');
+    b.className = 'tab';
+    b.dataset.key = t.key;
+    b.textContent = t.name;
+    b.onclick = () => { current = t; render(); };
+    box.appendChild(b);
+  });
+}
+
+document.getElementById('copyBtn').onclick = async () => {
+  const ta = document.getElementById('prompt');
+  try {
+    await navigator.clipboard.writeText(ta.value);
+  } catch (e) {
+    ta.select(); document.execCommand('copy');
+  }
+  const tip = document.getElementById('okTip');
+  tip.classList.add('show');
+  setTimeout(() => tip.classList.remove('show'), 1600);
+};
+
+document.getElementById('dlBtn').onclick = () => {
+  const blob = new Blob([document.getElementById('prompt').value], { type: 'text/markdown;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'cluewell-prompt-' + current.key + '.md';
+  a.click();
+  URL.revokeObjectURL(a.href);
+};
+
+(async () => {
+  initTabs();
+  try {
+    const r = await fetch('/api/guide');
+    if (r.ok) guide = await r.json();
+  } catch (e) {}
+  render();
+})();
+</script>
+</body>
+</html>
