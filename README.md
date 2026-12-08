@@ -1,13 +1,3 @@
-
-
-
-
-
-
-
-https://github.com/user-attachments/assets/4eed6733-ca02-479e-b2eb-8832b43b9d36
-
-
 # Cluewell
 
 把 Reddit / 论坛里看到的点子存成卡片、按状态推进的一个本地小工具。
@@ -36,6 +26,12 @@ curl -fsSL https://raw.githubusercontent.com/JonathanLing/cluewell/main/install.
 ```
 
 > 安装包没有做代码签名（没有买证书）。macOS 首次打开如果提示「无法验证开发者」，右键点图标 → 打开；Windows 如果弹 SmartScreen，点「更多信息 → 仍要运行」。
+
+## 功能介绍
+
+https://github.com/user-attachments/assets/4eed6733-ca02-479e-b2eb-8832b43b9d36
+
+33 秒看完：卡片列表与状态筛选、左侧关注关键词与接收目录、批量删除、AI 抓取提示词。
 
 ## 用起来
 
