@@ -59,6 +59,9 @@ function loadDB() {
   if (!db.settings || typeof db.settings !== 'object') db.settings = {};
   if (!Array.isArray(db.settings.keywords)) db.settings.keywords = [];
   if (typeof db.settings.inboxDir !== 'string') db.settings.inboxDir = '';
+  if (!Number.isFinite(Number(db.settings.collectDays))) db.settings.collectDays = 7;
+  if (!Number.isFinite(Number(db.settings.minScore)) || Number(db.settings.minScore) < 0) db.settings.minScore = 0;
+  if (!Number.isFinite(Number(db.settings.maxCards)) || Number(db.settings.maxCards) < 1) db.settings.maxCards = 8;
   if (!db.cards.length) seed();
   save();
 }
@@ -108,17 +111,23 @@ function importList(list) {
   const seenTitle = new Set(db.cards.map((c) => c.title));
   let created = 0;
   let skipped = 0;
+  const skippedItems = [];
+  const skip = (item, why) => {
+    skipped++;
+    if (skippedItems.length < 60) skippedItems.push({ title: String((item && item.title) || '').slice(0, 80), why });
+  };
   for (const item of list) {
-    if (!item || !String(item.title || '').trim()) { skipped++; continue; }
+    if (!item || !String(item.title || '').trim()) { skip(item, '缺 title'); continue; }
     const url = String(item.sourceUrl || item.url || '').trim();
     const title = String(item.title).trim();
-    if ((url && seenUrl.has(url)) || seenTitle.has(title)) { skipped++; continue; }
+    if (url && seenUrl.has(url)) { skip(item, 'sourceUrl 已在库里'); continue; }
+    if (seenTitle.has(title)) { skip(item, '标题已在库里'); continue; }
     newCard(item);
     if (url) seenUrl.add(url);
     seenTitle.add(title);
     created++;
   }
-  return { created, skipped };
+  return { created, skipped, skippedItems };
 }
 
 /** 接收目录：默认 ~/.cluewell/inbox，可在设置里改成任意路径（支持 ~ 开头） */
@@ -143,37 +152,81 @@ function inboxFiles() {
   let names = [];
   try { names = fs.readdirSync(dir); } catch (e) { return []; }
   return names
-    .filter((f) => !f.startsWith('.') && !f.startsWith('error-') && /\.(json|txt)$/i.test(f))
+    .filter((f) => !f.startsWith('.') && !f.startsWith('error-') && !f.startsWith('receipt-') && /\.(json|txt)$/i.test(f))
     .map((f) => path.join(dir, f))
     .filter((p) => { try { return fs.statSync(p).isFile(); } catch (e) { return false; } })
     .sort();
 }
 
-/** 解析单个文件：成功 → 入库 + 删除文件；失败 → 改名 error-* 保留，避免反复报错 */
+/** 写回执：让投递方（本地/云端 AI）能核对到底入了几条、跳了几条 */
+function writeReceipt(full, name, payload) {
+  const out = path.join(path.dirname(full), 'receipt-' + name.replace(/\.(json|txt)$/i, '') + '.json');
+  try {
+    fs.writeFileSync(out, JSON.stringify(Object.assign({ at: now(), file: name }, payload), null, 2));
+    // 回执只留最近 30 张，免得接收目录里越积越多
+    try {
+      const old = fs.readdirSync(path.dirname(full))
+        .filter((f) => f.startsWith('receipt-') && f.endsWith('.json'))
+        .map((f) => ({ f, t: fs.statSync(path.join(path.dirname(full), f)).mtimeMs }))
+        .sort((a, b) => b.t - a.t)
+        .slice(30);
+      old.forEach((o) => { try { fs.unlinkSync(path.join(path.dirname(full), o.f)); } catch (e) {} });
+    } catch (e) {}
+    return path.basename(out);
+  } catch (e) {
+    console.error('[inbox] 回执写入失败：' + e.message);
+    return '';
+  }
+}
+
+/** 解析单个文件：成功 → 入库 + 删除文件 + 写回执；失败 → 改名 error-* 保留，避免反复报错 */
+const parseRetry = new Map();
 function ingestFile(full) {
   const name = path.basename(full);
   const reject_ = (why) => {
     const bad = path.join(path.dirname(full), 'error-' + Date.now() + '-' + name);
     try { fs.renameSync(full, bad); } catch (e) {}
-    console.error('[inbox] ' + name + ' 未导入：' + why + '（已改名为 ' + path.basename(bad) + '）');
+    const rc = writeReceipt(full, name, { ok: false, created: 0, skipped: 0, error: why });
+    console.error('[inbox] ' + name + ' 未导入：' + why + '（已改名为 ' + path.basename(bad) + '，回执 ' + rc + '）');
     return { ok: false, file: name, error: why };
   };
   let parsed;
   try {
     parsed = JSON.parse(fs.readFileSync(full, 'utf8'));
   } catch (e) {
+    // 文件可能还在写（一次性写入大文件、或 shell 重定向）：刚改过就先不动它，交给下一次扫描
+    let st = null;
+    try { st = fs.statSync(full); } catch (err) {}
+    const tries = (parseRetry.get(full) || 0) + 1;
+    if (st && Date.now() - st.mtimeMs < 2000 && tries <= 4) {
+      parseRetry.set(full, tries);
+      console.warn('[inbox] ' + name + ' 可能还在写入，' + tries + ' 次后重读');
+      return { ok: false, file: name, pending: true };
+    }
+    parseRetry.delete(full);
     return reject_('JSON 解析失败：' + e.message);
   }
+  parseRetry.delete(full);
   const list = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.cards) ? parsed.cards : null);
   if (!list) return reject_('需要是卡片数组，或 {"cards":[...]}');
   if (!list.length) return reject_('cards 是空的');
   rememberSearched(parsed);
-  const { created, skipped } = importList(list);
+  const { created, skipped, skippedItems } = importList(list);
   db.lastIntake = { at: now(), file: name, created, skipped };
   save();
+  const rc = writeReceipt(full, name, {
+    ok: true,
+    total: list.length,
+    created,
+    skipped,
+    skippedItems,
+    searched: (parsed && !Array.isArray(parsed) && Array.isArray(parsed.searched))
+      ? parsed.searched.map((x) => String(x).slice(0, 160)).filter(Boolean).slice(0, 40)
+      : null
+  });
   try { fs.unlinkSync(full); } catch (e) { console.error('[inbox] 删除失败 ' + name + '：' + e.message); }
-  console.log('[inbox] ' + name + ' → 新增 ' + created + '，跳过 ' + skipped + '，文件已删除');
-  return { ok: true, file: name, created, skipped };
+  console.log('[inbox] ' + name + ' → 新增 ' + created + '，跳过 ' + skipped + '，文件已删除，回执 ' + rc);
+  return { ok: true, file: name, created, skipped, receipt: rc };
 }
 
 /** 扫一遍接收目录；启动时先跑，之后定时跑 */
@@ -197,15 +250,25 @@ function watchInbox() {
   const dir = inboxDir();
   try { fs.mkdirSync(dir, { recursive: true }); } catch (e) { console.error('[inbox] 无法创建 ' + dir + '：' + e.message); }
   const pending = new Set();
+  // 等文件大小和修改时间都稳定下来再读，避免读到写了一半的 JSON
+  const settle = (full, cb, n) => {
+    let a = null, b = null;
+    try { a = fs.statSync(full); } catch (e) { return cb(); }
+    setTimeout(() => {
+      try { b = fs.statSync(full); } catch (e) { return cb(); }
+      const same = a.size === b.size && a.mtimeMs === b.mtimeMs;
+      if (same || (n || 0) >= 6) return cb();
+      settle(full, cb, (n || 0) + 1);
+    }, 250);
+  };
   const tick = () => {
     for (const full of inboxFiles()) {
       if (pending.has(full)) continue;
       pending.add(full);
-      // 等 150ms 确认文件写完再读
-      setTimeout(() => {
+      settle(full, () => {
         try { if (fs.existsSync(full)) ingestFile(full); } catch (e) { console.error('[inbox] ' + e.message); }
         pending.delete(full);
-      }, 150);
+      }, 0);
     }
   };
   scanInbox();
@@ -414,7 +477,10 @@ function settingsPayload() {
     inboxDir: inboxDir(),
     inboxCustom: db.settings.inboxDir || '',
     defaultInbox: DEFAULT_INBOX,
-    keywords: db.settings.keywords || []
+    keywords: db.settings.keywords || [],
+    collectDays: Number(db.settings.collectDays) || 7,
+    minScore: Number(db.settings.minScore) || 0,
+    maxCards: Number(db.settings.maxCards) || 8
   };
 }
 
@@ -441,6 +507,18 @@ route('PATCH', '/api/settings', (req, res, ctx) => {
   if (b.keywords !== undefined) {
     const list = Array.isArray(b.keywords) ? b.keywords : String(b.keywords || '').split(/[,，\n]+/);
     db.settings.keywords = list.map((k) => String(k).trim()).filter(Boolean).slice(0, 30);
+  }
+  if (b.collectDays !== undefined) {
+    const n = Math.round(Number(b.collectDays));
+    db.settings.collectDays = Number.isFinite(n) ? Math.min(365, Math.max(1, n)) : 7;
+  }
+  if (b.minScore !== undefined) {
+    const n = Math.round(Number(b.minScore));
+    db.settings.minScore = Number.isFinite(n) ? Math.max(0, n) : 0;
+  }
+  if (b.maxCards !== undefined) {
+    const n = Math.round(Number(b.maxCards));
+    db.settings.maxCards = Number.isFinite(n) ? Math.min(60, Math.max(1, n)) : 8;
   }
   save();
   if (dirChanged) watchInbox();   // 换目录后立刻重新监听，并把新目录里已有的文件收掉
@@ -477,13 +555,15 @@ route('GET', '/api/guide', (req, res) => {
     cards: db.cards.length,
     inbox: inboxDir(),
     keywords: (db.settings && db.settings.keywords) || [],
+    collectDays: Number(db.settings.collectDays) || 7,
+    minScore: Number(db.settings.minScore) || 0,
+    maxCards: Number(db.settings.maxCards) || 8,
     lastSearched: (db.settings && db.settings.lastSearched) || null,
     statuses: STATUS,
     tags: Object.keys(tags),
     fields: {
       title: '必填，一句话说清这个商机，25 字以内',
       summary: '原始讨论的内容与结果，80-140 字',
-      takeaway: '你的判断：为什么值得做，30-70 字',
       source: '帖子所在的版块或站点，如 r/webdev',
       sourceUrl: '原帖完整链接，用于去重',
       tags: '2-3 个标签，优先复用 tags 列表里已有的',

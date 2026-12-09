@@ -89,6 +89,25 @@
   </div>
 
   <div class="card" style="padding:14px 18px">
+    <div style="font-size:13px;color:#7c7f87">检索范围（会写进提示词，改完自动保存）</div>
+    <div style="display:flex;gap:22px;margin-top:10px;flex-wrap:wrap;align-items:center;font-size:13.5px">
+      <label style="display:flex;align-items:center;gap:8px">最近
+        <input id="daysInput" type="number" min="1" max="365" step="1"
+          style="width:76px;padding:6px 9px;border:1px solid #e4e0d8;border-radius:8px;font:inherit;text-align:center;outline:none"> 天
+      </label>
+      <label style="display:flex;align-items:center;gap:8px">upvotes ≥
+        <input id="scoreInput" type="number" min="0" step="10"
+          style="width:88px;padding:6px 9px;border:1px solid #e4e0d8;border-radius:8px;font:inherit;text-align:center;outline:none">
+      </label>
+      <label style="display:flex;align-items:center;gap:8px">每次最多
+        <input id="cardsInput" type="number" min="1" max="60" step="1"
+          style="width:72px;padding:6px 9px;border:1px solid #e4e0d8;border-radius:8px;font:inherit;text-align:center;outline:none"> 条
+      </label>
+      <span id="rangeTip" style="color:#b3ada2;font-size:12.5px">默认 7 天、0 门槛、8 条</span>
+    </div>
+  </div>
+
+  <div class="card" style="padding:14px 18px">
     <div style="font-size:13px;color:#7c7f87">上次 AI 实际用的检索词（按提示词第 0 步自己翻译扩写的，用来反推该补哪些关键词）</div>
     <div id="lastSearchLine" style="margin-top:6px;font-size:13.5px"></div>
   </div>
@@ -180,7 +199,6 @@ crontab -e
 cards = [{
     "title": "给宠物医院做排队叫号",
     "summary": "三家询价 199/月，现有方案是纸笔登记。",
-    "takeaway": "小而确定的痛点，销售周期短。",
     "source": "r/smallbusiness",
     "sourceUrl": "https://www.reddit.com/r/smallbusiness/comments/xxx",
     "tags": ["工具", "实体"],
@@ -210,7 +228,9 @@ function modeBlock(mode) {
 
 我的 Cluewell 启动时会先扫一遍这个目录，运行期间丢进去也会立刻被读走。入库时按 sourceUrl 与 title 去重，**处理成功后文件会被自动删除**，不需要你清理；如果 JSON 格式有问题，文件会被改名成 error-时间戳-原文件名 留在原地，不要自己去改它。
 
-写完回报两行：新增 X 条、跳过 Y 条；再附这次的检索清单，一行一个，写成「概念 → 英文式」。`;
+核对结果别看"文件被删了"就认定全进去了——被删只说明解析通过，重复的可能全被跳过。处理完同目录会留一张回执 receipt-<原文件名>.json，等两秒读它：created 是真正新增数，skipped 是跳过数，skippedItems 里写清了每条为什么被跳过（sourceUrl 已在库里 / 标题已在库里 / 缺 title）。
+
+写完回报三行：新增 X 条、跳过 Y 条（来自回执，不是猜的）、以及回执里 skippedItems 的主要去重原因；再附这次的检索清单，一行一个，写成「概念 → 英文式」。`;
   }
   return `你的运行环境在云端，写不到我电脑上的文件夹，所以不要尝试写文件、也不要假装写入成功。
 
@@ -219,7 +239,7 @@ function modeBlock(mode) {
 \`\`\`json
 {
   "searched": ["外贸找客户 → export sales leads", "海外代理 → find overseas distributors"],
-  "cards": [ { "title": "...", "summary": "...", "takeaway": "...", "source": "r/webdev", "sourceUrl": "https://www.reddit.com/...", "tags": ["SaaS"], "score": 320 } ]
+  "cards": [ { "title": "...", "summary": "...", "source": "r/webdev", "sourceUrl": "https://www.reddit.com/...", "tags": ["SaaS"], "score": 320 } ]
 }
 \`\`\`
 
@@ -229,8 +249,15 @@ function modeBlock(mode) {
 function buildPrompt(tool) {
   const tagHint = (guide.tags && guide.tags.length) ? guide.tags.slice(0, 14).join('、') : 'SaaS、工具、副业、内容、AI、实体、本地生活';
   const kws = (guide.keywords || []).filter(Boolean);
+  const days = Math.max(1, Math.min(365, Math.round(Number(guide.collectDays) || 7)));
+  const minScore = Math.max(0, Math.round(Number(guide.minScore) || 0));
+  const maxCards = Math.max(1, Math.min(60, Math.round(Number(guide.maxCards) || 8)));
+  const tParam = days <= 1 ? 'day' : (days <= 7 ? 'week' : (days <= 31 ? 'month' : 'year'));
+  const rangeLine = minScore > 0
+    ? `只看最近 ${days} 天、upvotes ≥ ${minScore} 的帖子`
+    : `只看最近 ${days} 天的帖子，不设 upvotes 门槛（0 也行，但内容要具体）`;
   const kwBlock = kws.length
-    ? `${kws.map((k) => '- ' + k).join('\n')}\n\n每个关键词至少搜一遍；一条帖子同时命中两三个词更好。这些词可能是我写的产品形态、目标人群、具体痛点或技术方向，不要自行把它们缩窄成某个版块、某个标签。\n\n明显不沾边的，即使 upvotes 很高也跳过。凑不够 8 条就少写，不要为了填数放宽标准。`
+    ? `${kws.map((k) => '- ' + k).join('\n')}\n\n每个关键词至少搜一遍；一条帖子同时命中两三个词更好。这些词可能是我写的产品形态、目标人群、具体痛点或技术方向，不要自行把它们缩窄成某个版块、某个标签。\n\n明显不沾边的，即使 upvotes 很高也跳过。凑不够 ${maxCards} 条就少写，不要为了填数放宽标准。`
     : `我还没设检索关键词，这次先用下面几组当关键词（保持这个粒度，不要替换成版块名）：\n- 独立开发者的效率工具\n- 垂直行业的小 SaaS\n- 本地优先的桌面工具\n- AI 提效插件\n- 内容创作者的工具\n\n回报时提醒我一句：去主界面左侧「关注关键词」写上自己的词，下一次就按我的来。`;
   return `# 角色
 你是我的线索侦察员。任务是从 Reddit 找出值得做的小生意 / 小工具，写成卡片存进我本地的 Cluewell。
@@ -245,21 +272,28 @@ function buildPrompt(tool) {
 中英文都要搜：英文检索式去 Reddit 搜，中文原词也搜一遍，有些板块是中文帖。
 
 # 怎么找：按检索式搜，不限版块
-1. 用第 0 步的每个检索式去 Reddit 全站搜，不要只盯固定的几个热门版块——帖子出现在 r/SaaS、r/webdev、r/smallbusiness、某个只有几千人的小众板块，甚至 Hacker News、Product Hunt，只要命中都算
-   - Reddit 站内：https://www.reddit.com/search/?q=<检索式>&sort=top&t=week
-   - 补充：Google 搜 site:reddit.com <检索式>
-2. 只看最近 7 天、upvotes ≥ 50、一个人或小团队 3 个月内能做出 MVP 的具体生意或工具（不要"改变世界"的宏大愿景）
-3. 打开每条候选的正文和高赞评论，把关键信息提炼成一张卡片
-4. 从候选里挑质量最高的 8 条，按下面「写入方式」写进我的库
-5. 最后按「写入方式」里说的方式回报结果和检索清单
+1. 用第 0 步的每个检索式去搜，不要只盯固定的几个热门版块——帖子出现在 r/SaaS、r/webdev、r/smallbusiness、某个只有几千人的小众板块，甚至 Hacker News、Product Hunt，只要命中都算
+2. 通道按顺序试，一个拿不到就换下一个，不要在同一个通道上反复重试：
+   - 首选 Google / Bing：site:reddit.com <检索式>，全站扫，最贴合「不限版块」
+   - Reddit 网页搜索：https://www.reddit.com/search/?q=<检索式>&sort=top&t=${tParam}
+     2026 年 5 月起 Reddit 掐了未认证访问，经常直接 403 / 429。被挡一次就换通道，别死磕，也别把"打不开"当成"没有相关帖子"
+   - 要结构化数据（带 score、正文）用 Arctic Shift 存档 API，免费、免 key：
+     https://arctic-shift.photon-reddit.com/api/posts/search?query=<检索式>&subreddit=<版块>&after=${days}d&limit=100&sort=desc&fields=title,selftext,score,permalink,subreddit,created_utc
+     · 它的关键词搜索必须带 subreddit 或 author，不支持全站扫；所以先想 3–5 个真正相关的版块，逐个查
+     · after/before 可以直接写 ${days}d 这种相对时间；limit 最多 100；报 429 就按 X-RateLimit-Reset 等一等
+     · 帖子的 score 大约 36 小时后才刷准，最近一两天的新帖常显示 0/1，别拿它当"没人看"
+     · permalink 拼成完整链接：https://www.reddit.com + permalink
+3. ${rangeLine}
+4. 打开每条候选的正文和高赞评论，把关键信息提炼成一张卡片
+5. 从候选里挑质量最高的 ${maxCards} 条，按下面「写入方式」写进我的库
+6. 最后按「写入方式」里说的方式回报结果和检索清单
 
 # 我的关键词（原文，是唯一的筛选口径；先按第 0 步处理再用）
 ${kwBlock}
 
 # 卡片字段
 - title      必填，25 字以内，说清"给谁做什么"
-- summary    80–140 字，写清原始讨论里的做法、具体数字、结果
-- takeaway   30–70 字，你的判断：为什么值得做，或者为什么别做
+- summary    80–140 字，只陈述帖子里的事实：谁、遇到什么问题、试了什么做法、具体数字和结果。不要加你的评价和推断
 - source     帖子所在的版块或站点，如 r/webdev、Hacker News
 - sourceUrl  原帖完整链接（去重靠它，必须有）
 - tags       2–3 个，优先从这些已有标签里选：${tagHint}
@@ -271,6 +305,7 @@ ${modeBlock(tool.mode)}
 
 # 硬性要求
 - 不许编造链接、upvotes 或评论内容；拿不到就换一条，宁可少写
+- 不要写"为什么值得做""值不值得做"这类判断，也不要输出 takeaway 字段——判断由我自己来，你只负责把原帖事实讲清楚
 - 来源不限版块，但必须是真实存在的具体帖子链接，不要拿版块首页或搜索结果页糊弄
 - 一个概念翻译出多个义项时，选最贴近「小生意 / 小工具」的那个，不要选学术、招聘、纯技术文档的义项
 - 关键词翻不出合适英文时，用中文搜，别硬造英文词
@@ -296,6 +331,12 @@ function render() {
     ? ls.list.map((k) => '<span style="display:inline-block;background:#f6f4ef;border:1px solid #e9e4da;border-radius:6px;padding:2px 8px;margin:2px 4px 2px 0">' + k.replace(/[<>&]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c])) + '</span>').join('')
       + '<div style="color:#b3ada2;font-size:12.5px;margin-top:6px">' + String(ls.at || '').slice(0, 16).replace('T', ' ') + '</div>'
     : '<span style="color:#b3ada2">还没有记录。AI 跑完一次并在 JSON 里带上 searched 后，这里会显示它真正搜了什么。</span>';
+  const dEl = document.getElementById('daysInput');
+  const sEl = document.getElementById('scoreInput');
+  if (document.activeElement !== dEl) dEl.value = Math.max(1, Math.round(Number(guide.collectDays) || 7));
+  if (document.activeElement !== sEl) sEl.value = Math.max(0, Math.round(Number(guide.minScore) || 0));
+  const cEl = document.getElementById('cardsInput');
+  if (document.activeElement !== cEl) cEl.value = Math.max(1, Math.round(Number(guide.maxCards) || 8));
   document.getElementById('prompt').value = buildPrompt(current);
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.dataset.key === current.key));
 }
@@ -332,6 +373,32 @@ document.getElementById('dlBtn').onclick = () => {
   a.click();
   URL.revokeObjectURL(a.href);
 };
+
+async function saveRange() {
+  const days = Math.max(1, Math.min(365, Math.round(Number(document.getElementById('daysInput').value) || 7)));
+  const minScore = Math.max(0, Math.round(Number(document.getElementById('scoreInput').value) || 0));
+  const maxCards = Math.max(1, Math.min(60, Math.round(Number(document.getElementById('cardsInput').value) || 8)));
+  try {
+    if (days === guide.collectDays && minScore === guide.minScore && maxCards === guide.maxCards) return;
+    const r = await fetch('/api/settings', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ collectDays: days, minScore, maxCards })
+    });
+    if (r.ok) {
+      guide.collectDays = days;
+      guide.minScore = minScore;
+      guide.maxCards = maxCards;
+      render();
+    }
+  } catch (e) {}
+}
+
+['daysInput', 'scoreInput', 'cardsInput'].forEach((id) => {
+  const el = document.getElementById(id);
+  el.addEventListener('change', saveRange);
+  el.addEventListener('blur', saveRange);
+});
 
 (async () => {
   initTabs();

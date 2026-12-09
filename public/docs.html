@@ -79,7 +79,7 @@
     <tr><th>字段</th><th>类型</th><th>说明</th></tr>
     <tr><td><code>title</code></td><td>string</td><td><b>必填</b>，一句话说清这个商机</td></tr>
     <tr><td><code>summary</code></td><td>string</td><td>原始讨论的内容与结果</td></tr>
-    <tr><td><code>takeaway</code></td><td>string</td><td>你的判断：为什么值得做</td></tr>
+    <tr><td><code>takeaway</code></td><td>string</td><td>已弃用，可不填（详情卡不再显示，导入时仍兼容）</td></tr>
     <tr><td><code>source</code></td><td>string</td><td>帖子所在的版块或站点，如 r/webdev</td></tr>
     <tr><td><code>sourceUrl</code></td><td>string</td><td>原文链接</td></tr>
     <tr><td><code>tags</code></td><td>string[]</td><td>标签数组；传字符串会用逗号/空格切分</td></tr>
@@ -111,6 +111,7 @@
   <div class="ep">
     <div class="ep-head"><span class="m post">POST</span><span class="path">~/.cluewell/inbox/*.json</span></div>
     <p class="desc"><b>推荐的写入方式。</b>把 JSON 文件丢进接收目录（默认 <code>~/.cluewell/inbox/</code>，可在主界面左侧「接收目录」改成任意路径）：<b>Cluewell 启动时会先扫一遍</b>，运行中再变化也会即刻处理（另有 4 秒兜底轮询）。入库按 <code>sourceUrl</code> 与 <code>title</code> 去重，<b>处理成功就把文件删掉</b>；解析失败的会改名成 <code>error-时间戳-原文件名</code> 留在目录里，不会反复重试。</p>
+    <p class="desc">每次处理完，同目录会留一张 <code>receipt-原文件名.json</code> 回执：<code>created</code> 真正新增了几条、<code>skipped</code> 跳了几条、<code>skippedItems</code> 逐条写明跳过原因（<code>sourceUrl</code> 已在库里 / 标题已在库里 / 缺 title）。<b>文件被删不代表全部入库</b>——被删只说明 JSON 解析通过，重复项可能全被跳过，要数字就读回执。回执本身不会被当卡片导入。</p>
     <pre>{"cards": [{"title": "A", "sourceUrl": "https://reddit.com/x"}]}</pre>
   </div>
 
@@ -142,7 +143,6 @@
   -d '{
     "title": "给宠物医院做排队叫号",
     "summary": "3 家诊所愿意付 199/月，护士每天要花 1 小时叫号。",
-    "takeaway": "流程里最耗人工的那一步，最容易被买单。",
     "source": "r/smallbusiness",
     "sourceUrl": "https://www.reddit.com/r/smallbusiness/comments/xxx",
     "tags": ["工具", "实体"],

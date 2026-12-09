@@ -331,7 +331,6 @@ function detailHTML(c) {
       (meta.length ? '<div class="dmeta">' + meta.join('<span class="dot"></span>') + '</div>' : '') +
       (tags ? '<div class="tags">' + tags + '</div>' : '') +
       blk('摘要', c.summary) +
-      blk('为什么值得做', c.takeaway, 'quote') +
       (c.sourceUrl
         ? '<section class="blk"><h4>原帖</h4><p class="dlink"><a href="' + esc(c.sourceUrl) + '" target="_blank" rel="noopener"><span class="dlink-go">打开原帖 ↗</span><span class="dlink-url">' + esc(hostOf(c.sourceUrl)) + '</span></a></p></section>'
         : '') +

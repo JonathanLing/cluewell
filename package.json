@@ -1,7 +1,7 @@
 {
   "name": "cluewell",
   "productName": "Cluewell",
-  "version": "1.2.2",
+  "version": "1.2.3",
   "description": "Cluewell · 本地线索卡片管理器（跨平台桌面版）",
   "main": "main.js",
   "author": "unidevsoft",
