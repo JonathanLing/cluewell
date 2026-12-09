@@ -472,7 +472,7 @@ route('GET', '/api/guide', (req, res) => {
       title: '必填，一句话说清这个商机，25 字以内',
       summary: '原始讨论的内容与结果，80-140 字',
       takeaway: '你的判断：为什么值得做，30-70 字',
-      source: '来源标识，如 r/SideProject',
+      source: '帖子所在的版块或站点，如 r/webdev',
       sourceUrl: '原帖完整链接，用于去重',
       tags: '2-3 个标签，优先复用 tags 列表里已有的',
       score: '热度，填 upvotes 数',

@@ -222,26 +222,28 @@ function buildPrompt(tool) {
   const tagHint = (guide.tags && guide.tags.length) ? guide.tags.slice(0, 14).join('、') : 'SaaS、工具、副业、内容、AI、实体、本地生活';
   const kws = (guide.keywords || []).filter(Boolean);
   const kwBlock = kws.length
-    ? `我当前关注这些方向，命中任意一条的优先挑：\n${kws.map((k) => '- ' + k).join('\n')}\n\n明显不沾边的，即使 upvotes 很高也跳过。如果某个关键词连续几天都找不到像样的东西，不必硬凑，直接少写几条。`
-    : `我还没设关注关键词，你按上面版块里最典型的「一个人或小团队三个月能做出 MVP」来挑。`;
+    ? `${kws.map((k) => '- ' + k).join('\n')}\n\n每个关键词至少搜一遍；一条帖子同时命中两三个词更好。这些词可能是我写的产品形态、目标人群、具体痛点或技术方向，不要自行把它们缩窄成某个版块、某个标签。\n\n明显不沾边的，即使 upvotes 很高也跳过。凑不够 8 条就少写，不要为了填数放宽标准。`
+    : `我还没设检索关键词，这次先用下面几组当关键词（保持这个粒度，不要替换成版块名）：\n- 独立开发者的效率工具\n- 垂直行业的小 SaaS\n- 本地优先的桌面工具\n- AI 提效插件\n- 内容创作者的工具\n\n回报时提醒我一句：去主界面左侧「关注关键词」写上自己的词，下一次就按我的来。`;
   return `# 角色
 你是我的线索侦察员。任务是从 Reddit 找出值得做的小生意 / 小工具，写成卡片存进我本地的 Cluewell。
 
-# 今天要做的事
-1. 浏览这些版块：r/SideProject、r/SaaS、r/Entrepreneur、r/smallbusiness、r/InternetIsBeautiful
-2. 挑出最近 7 天、upvotes ≥ 50、一个人或小团队 3 个月内能做出 MVP 的具体生意或工具（不要"改变世界"的宏大愿景）
-3. 打开每个帖子的正文和高赞评论，把关键信息提炼成一张卡片
-4. 选质量最高的 8 条，按下面「写入方式」写进我的库
+# 怎么找：按关键词搜，不限版块
+1. 拿下面「检索关键词」里的每一个词去 Reddit 全站搜，不要只盯固定的几个热门版块——帖子出现在 r/SaaS、r/webdev、r/smallbusiness、某个只有几千人的小众板块，甚至 Hacker News、Product Hunt，只要命中关键词都算
+   - Reddit 站内：https://www.reddit.com/search/?q=<关键词>&sort=top&t=week
+   - 补充：Google 搜 site:reddit.com <关键词>
+2. 只看最近 7 天、upvotes ≥ 50、一个人或小团队 3 个月内能做出 MVP 的具体生意或工具（不要"改变世界"的宏大愿景）
+3. 打开每条候选的正文和高赞评论，把关键信息提炼成一张卡片
+4. 从候选里挑质量最高的 8 条，按下面「写入方式」写进我的库
 5. 最后用一句话回报：新增 X 条、跳过 Y 条
 
-# 我更关心的方向
+# 检索关键词（这是唯一的筛选口径）
 ${kwBlock}
 
 # 卡片字段
 - title      必填，25 字以内，说清"给谁做什么"
 - summary    80–140 字，写清原始讨论里的做法、具体数字、结果
 - takeaway   30–70 字，你的判断：为什么值得做，或者为什么别做
-- source     来源标识，如 r/SideProject
+- source     帖子所在的版块或站点，如 r/webdev、Hacker News
 - sourceUrl  原帖完整链接（去重靠它，必须有）
 - tags       2–3 个，优先从这些已有标签里选：${tagHint}
 - score      原帖 upvotes 数
@@ -252,6 +254,7 @@ ${modeBlock(tool.mode)}
 
 # 硬性要求
 - 不许编造链接、upvotes 或评论内容；拿不到就换一条，宁可少写
+- 来源不限版块，但必须是真实存在的具体帖子链接，不要拿版块首页或搜索结果页糊弄
 - 不要重复写已经有 sourceUrl 的帖子
 - 只往库里加卡片，不要修改或删除已有卡片
 - 中文写，专有名词保留英文`;

@@ -528,8 +528,8 @@ function openKeywords() {
     '<div class="overlay" data-action="close-modal">' +
       '<div class="modal" data-stop="1">' +
         '<h2>关注关键词</h2>' +
-        '<p class="hint">一行一个。这些词会写进「AI 抓取」的提示词里，让 AI 照这些方向去找内容。写具体点比写宽泛词有用，比如「给宠物医院的软件」比「宠物」命中率高。</p>' +
-        '<div class="field"><label>关键词</label><textarea id="kwText" rows="9" placeholder="给宠物医院的软件\n小商家的对账工具\nSaaS 定价策略">' + esc(kws) + '</textarea></div>' +
+        '<p class="hint">一行一个，5–10 个最合适。这些词是「AI 抓取」唯一的筛选口径——不绑版块，AI 拿它们去全站搜。可以混着写产品形态（「本地优先的笔记工具」）、人群（「给律师」「给小餐馆」）、痛点（「月底对账」「排班」）、技术（「浏览器插件」「本地大模型」）。英文词在 Reddit 命中率更高，中文也没问题。</p>' +
+        '<div class="field"><label>关键词</label><textarea id="kwText" rows="9" placeholder="给宠物医院的软件\n小餐馆的排班与点单\n浏览器插件\nlocal-first note app\ninvoice reconciliation for freelancers">' + esc(kws) + '</textarea></div>' +
         '<div class="modal-foot">' +
           '<button class="btn btn-ghost" data-action="close-modal"><span>取消</span></button>' +
           '<button class="btn btn-accent" data-action="kw-save"><span>保存</span></button>' +
@@ -541,7 +541,7 @@ function openKeywords() {
 
 function saveKeywords() {
   var raw = document.getElementById('kwText').value || '';
-  var list = raw.split(/[\n]+/).map(function (x) { return x.trim(); }).filter(Boolean);
+  var list = raw.split(/[\n，,、;；]+/).map(function (x) { return x.trim(); }).filter(Boolean);
   saveSettings({ keywords: list }).then(function () {
     toast(list.length ? '已保存 ' + list.length + ' 个关键词' : '已清空关键词');
   }).catch(function (e) { toast(e.message, true); });
