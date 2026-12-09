@@ -94,6 +94,15 @@ function newCard(input) {
 }
 
 /** 批量写入，按 sourceUrl / title 去重；返回 { created, skipped } */
+function rememberSearched(parsed) {
+  const list = parsed && !Array.isArray(parsed) && Array.isArray(parsed.searched) ? parsed.searched : null;
+  if (!list || !list.length) return;
+  db.settings.lastSearched = {
+    at: now(),
+    list: list.map((x) => String(x).slice(0, 160)).filter(Boolean).slice(0, 40)
+  };
+}
+
 function importList(list) {
   const seenUrl = new Set(db.cards.map((c) => c.sourceUrl).filter(Boolean));
   const seenTitle = new Set(db.cards.map((c) => c.title));
@@ -158,6 +167,7 @@ function ingestFile(full) {
   const list = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.cards) ? parsed.cards : null);
   if (!list) return reject_('需要是卡片数组，或 {"cards":[...]}');
   if (!list.length) return reject_('cards 是空的');
+  rememberSearched(parsed);
   const { created, skipped } = importList(list);
   db.lastIntake = { at: now(), file: name, created, skipped };
   save();
@@ -450,6 +460,7 @@ route('POST', '/api/import', (req, res, ctx) => {
   const list = Array.isArray(body.cards) ? body.cards : [];
   if (!list.length) return sendJSON(res, 400, { ok: false, error: '没有可导入的卡片' });
   const dedupe = body.dedupe !== false; // 默认去重，定时任务可反复跑
+  rememberSearched(ctx.body);
   const { created, skipped } = dedupe ? importList(list) : { created: list.filter((i) => i && String(i.title || '').trim()).map((i) => newCard(i)).length, skipped: 0 };
   save();
   sendJSON(res, 200, { ok: true, imported: created, skipped, total: db.cards.length });
@@ -466,6 +477,7 @@ route('GET', '/api/guide', (req, res) => {
     cards: db.cards.length,
     inbox: inboxDir(),
     keywords: (db.settings && db.settings.keywords) || [],
+    lastSearched: (db.settings && db.settings.lastSearched) || null,
     statuses: STATUS,
     tags: Object.keys(tags),
     fields: {
