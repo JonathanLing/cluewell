@@ -110,7 +110,7 @@
   </div>
   <div class="ep">
     <div class="ep-head"><span class="m post">POST</span><span class="path">~/.cluewell/inbox/*.json</span></div>
-    <p class="desc"><b>推荐的写入方式。</b>把 JSON 文件丢进接收目录（默认 <code>~/.cluewell/inbox/</code>，可在主界面左侧「接收目录」改成任意路径）：<b>Cluewell 启动时会先扫一遍</b>，运行中再变化也会即刻处理（另有 4 秒兜底轮询）。入库按 <code>sourceUrl</code> 与 <code>title</code> 去重，<b>处理成功就把文件删掉</b>；解析失败的会改名成 <code>error-时间戳-原文件名</code> 留在目录里，不会反复重试。</p>
+    <p class="desc"><b>推荐的写入方式。</b>把 JSON 文件丢进接收目录（默认 <code>~/.cluewell/inbox/</code>，可在主界面左侧「接收目录」改成任意路径）。文件名用日期加时分秒，精确到秒，例如 <code>2026-12-09-193045.json</code>，同一天多次投递各用各的文件，不要覆盖。<b>Cluewell 启动时会先扫一遍</b>，运行中再变化也会即刻处理（另有 4 秒兜底轮询）。入库按 <code>sourceUrl</code> 与 <code>title</code> 去重，<b>处理成功就把文件删掉</b>；解析失败的会改名成 <code>error-时间戳-原文件名</code> 留在目录里，不会反复重试。</p>
     <p class="desc">每次处理完，同目录会留一张 <code>receipt-原文件名.json</code> 回执：<code>created</code> 真正新增了几条、<code>skipped</code> 跳了几条、<code>skippedItems</code> 逐条写明跳过原因（<code>sourceUrl</code> 已在库里 / 标题已在库里 / 缺 title）。<b>文件被删不代表全部入库</b>——被删只说明 JSON 解析通过，重复项可能全被跳过，要数字就读回执。回执本身不会被当卡片导入。</p>
     <pre>{"cards": [{"title": "A", "sourceUrl": "https://reddit.com/x"}]}</pre>
   </div>

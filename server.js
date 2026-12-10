@@ -106,9 +106,10 @@ function rememberSearched(parsed) {
   };
 }
 
-function importList(list) {
+function importList(list, limit) {
   const seenUrl = new Set(db.cards.map((c) => c.sourceUrl).filter(Boolean));
   const seenTitle = new Set(db.cards.map((c) => c.title));
+  const cap = Number.isFinite(limit) ? limit : Infinity;
   let created = 0;
   let skipped = 0;
   const skippedItems = [];
@@ -117,6 +118,7 @@ function importList(list) {
     if (skippedItems.length < 60) skippedItems.push({ title: String((item && item.title) || '').slice(0, 80), why });
   };
   for (const item of list) {
+    if (created >= cap) { skip(item, '超过每次最多 ' + cap + ' 条'); continue; }
     if (!item || !String(item.title || '').trim()) { skip(item, '缺 title'); continue; }
     const url = String(item.sourceUrl || item.url || '').trim();
     const title = String(item.title).trim();
@@ -210,8 +212,9 @@ function ingestFile(full) {
   const list = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.cards) ? parsed.cards : null);
   if (!list) return reject_('需要是卡片数组，或 {"cards":[...]}');
   if (!list.length) return reject_('cards 是空的');
+  const limit = Math.min(60, Math.max(1, Math.round(Number(db.settings.maxCards) || 8)));
   rememberSearched(parsed);
-  const { created, skipped, skippedItems } = importList(list);
+  const { created, skipped, skippedItems } = importList(list, limit);
   db.lastIntake = { at: now(), file: name, created, skipped };
   save();
   const rc = writeReceipt(full, name, {

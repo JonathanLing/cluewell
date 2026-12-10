@@ -5,7 +5,7 @@
 
 同一套代码可以打出 macOS、Windows、Linux 三个版本。
 
-> **⬇️ [下载 Cluewell 1.2.3](https://github.com/JonathanLing/cluewell/releases/latest)** — macOS（Apple 芯片 / Intel）· Windows（安装版 / 免安装）· Linux
+> **⬇️ [下载 Cluewell 1.2.4](https://github.com/JonathanLing/cluewell/releases/latest)** — macOS（Apple 芯片 / Intel）· Windows（安装版 / 免安装）· Linux
 
 ## 下载
 
@@ -13,11 +13,11 @@
 
 | 平台 | 直接下载 | 说明 |
 | --- | --- | --- |
-| macOS（Apple 芯片） | [Cluewell-1.2.3-mac-arm64.dmg](https://github.com/JonathanLing/cluewell/releases/download/v1.2.3/Cluewell-1.2.3-mac-arm64.dmg) | 打开后把 Cluewell 拖进 Applications |
-| macOS（Intel） | [Cluewell-1.2.3-mac-x64.dmg](https://github.com/JonathanLing/cluewell/releases/download/v1.2.3/Cluewell-1.2.3-mac-x64.dmg) | 同上 |
-| Windows 64 位 | [Cluewell-1.2.3-win-x64-setup.exe](https://github.com/JonathanLing/cluewell/releases/download/v1.2.3/Cluewell-1.2.3-win-x64-setup.exe) | 安装版，可选安装目录、建桌面快捷方式 |
-| Windows 免安装 | [Cluewell-1.2.3-win-x64-portable.exe](https://github.com/JonathanLing/cluewell/releases/download/v1.2.3/Cluewell-1.2.3-win-x64-portable.exe) | 单文件，双击即用，可放 U 盘 |
-| Linux | [Cluewell-1.2.3-linux-x86_64.AppImage](https://github.com/JonathanLing/cluewell/releases/download/v1.2.3/Cluewell-1.2.3-linux-x86_64.AppImage) | `chmod +x` 后直接运行 |
+| macOS（Apple 芯片） | [Cluewell-1.2.4-mac-arm64.dmg](https://github.com/JonathanLing/cluewell/releases/download/v1.2.4/Cluewell-1.2.4-mac-arm64.dmg) | 打开后把 Cluewell 拖进 Applications |
+| macOS（Intel） | [Cluewell-1.2.4-mac-x64.dmg](https://github.com/JonathanLing/cluewell/releases/download/v1.2.4/Cluewell-1.2.4-mac-x64.dmg) | 同上 |
+| Windows 64 位 | [Cluewell-1.2.4-win-x64-setup.exe](https://github.com/JonathanLing/cluewell/releases/download/v1.2.4/Cluewell-1.2.4-win-x64-setup.exe) | 安装版，可选安装目录、建桌面快捷方式 |
+| Windows 免安装 | [Cluewell-1.2.4-win-x64-portable.exe](https://github.com/JonathanLing/cluewell/releases/download/v1.2.4/Cluewell-1.2.4-win-x64-portable.exe) | 单文件，双击即用，可放 U 盘 |
+| Linux | [Cluewell-1.2.4-linux-x86_64.AppImage](https://github.com/JonathanLing/cluewell/releases/download/v1.2.4/Cluewell-1.2.4-linux-x86_64.AppImage) | `chmod +x` 后直接运行 |
 
 macOS 用户可以一行装（会自动取最新 Release 并放进 `/Applications`）：
 
@@ -78,7 +78,7 @@ https://github.com/user-attachments/assets/4eed6733-ca02-479e-b2eb-8832b43b9d36
 
 | 工具 | 方式 | 说明 |
 | --- | --- | --- |
-| Claude Code / Cursor Agent / 任意脚本 | 全自动 | 本机能写文件，直接写 `~/.cluewell/inbox/当天日期.json`，配 crontab 每天跑 |
+| Claude Code / Cursor Agent / 任意脚本 | 全自动 | 本机能写文件，直接写 `~/.cluewell/inbox/2026-12-09-193045.json`（日期加时分秒，一天多次互不覆盖），配 crontab 每天跑 |
 | WorkBuddy（桌面版） | 全自动 | 同上，写文件即可 |
 | 豆包 / 云端定时任务 | 手动 | 云端写不到本机目录，让它只输出 JSON，存成 `.json` 丢进接收目录，或粘进「导入」 |
 

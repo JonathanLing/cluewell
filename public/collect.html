@@ -103,7 +103,7 @@
         <input id="cardsInput" type="number" min="1" max="60" step="1"
           style="width:72px;padding:6px 9px;border:1px solid #e4e0d8;border-radius:8px;font:inherit;text-align:center;outline:none"> 条
       </label>
-      <span id="rangeTip" style="color:#b3ada2;font-size:12.5px">默认 7 天、0 门槛、8 条</span>
+      <span id="rangeTip" style="color:#b3ada2;font-size:12.5px"></span>
     </div>
   </div>
 
@@ -146,7 +146,7 @@ const TOOLS = [
     sched: `<p class="note" style="margin-top:0">1. 豆包 App → 左侧「定时任务」→ 新建任务</p>
 <p class="note">2. 时间设成每天 9:00，执行方式选自动</p>
 <p class="note">3. 把上面的提示词整段粘进去保存</p>
-<p class="note">4. 收到结果后，把那一段 JSON 存成 <code>2026-12-09.json</code> 拖进接收目录；懒得存文件就复制粘贴到「导入」里</p>`
+<p class="note">4. 收到结果后，把那一段 JSON 存成带秒级时间的文件，例如 <code>2026-12-09-193045.json</code>（当天日期 + 时分秒），拖进接收目录。同一天多次就各用各的时间，不要覆盖。懒得存文件就复制粘贴到「导入」里</p>`
   },
   {
     key: 'workbuddy',
@@ -156,7 +156,7 @@ const TOOLS = [
     warn: '如果你的 WorkBuddy 是网页版/云端任务，改用「豆包」那一栏的粘贴方式。',
     sched: `<p class="note" style="margin-top:0">1. 在 WorkBuddy 里建一个每天 9:00 的定时任务</p>
 <p class="note">2. 提示词整段粘贴，保存</p>
-<p class="note">3. 它往接收目录写的 JSON 会被立刻收走，入库后<b>文件自动删除</b>；文件名重复也无所谓</p>`
+<p class="note">3. 它往接收目录写的 JSON 会被立刻收走，入库后<b>文件自动删除</b>；文件名用日期加时分秒，每次一个新文件</p>`
   },
   {
     key: 'claude',
@@ -207,7 +207,7 @@ cards = [{
 
 inbox = pathlib.Path(os.path.expanduser("~/.cluewell/inbox"))
 inbox.mkdir(parents=True, exist_ok=True)
-name = datetime.date.today().isoformat() + ".json"
+name = datetime.datetime.now().strftime("%Y-%m-%d-%H%M%S") + ".json"
 (inbox / name).write_text(json.dumps({"cards": cards}, ensure_ascii=False), encoding="utf-8")
 print("写入", inbox / name)</pre>
 <p class="note">存成 <code>collect.py</code>，然后 <code>0 9 * * * python3 ~/collect.py</code>。要去重、要返回值，用接口 <code>POST /api/import</code> 也行。</p>`
@@ -223,14 +223,14 @@ function modeBlock(mode) {
     return `你的运行环境能写本机文件，所以不用调接口，直接把结果写成一个 JSON 文件就行：
 
 目录：${inbox}      （目录不存在就创建）
-文件名：以当天日期命名，如 2026-12-09.json
+文件名：日期加时分秒，精确到秒，每次一个新文件。格式 YYYY-MM-DD-HHMMSS.json，例如现在是 2026-12-09 19:30:45 就写 2026-12-09-193045.json。同一天可以投递很多次，每次必须用当时的秒，禁止覆盖已有文件，禁止只用日期（2026-12-09.json 一天只能安全用一次，第二次会和上一次的回执搞混，卡片也会丢）。
 内容：{"cards": [ { 上面那些字段 } ]}
 
 我的 Cluewell 启动时会先扫一遍这个目录，运行期间丢进去也会立刻被读走。入库时按 sourceUrl 与 title 去重，**处理成功后文件会被自动删除**，不需要你清理；如果 JSON 格式有问题，文件会被改名成 error-时间戳-原文件名 留在原地，不要自己去改它。
 
-核对结果别看"文件被删了"就认定全进去了——被删只说明解析通过，重复的可能全被跳过。处理完同目录会留一张回执 receipt-<原文件名>.json，等两秒读它：created 是真正新增数，skipped 是跳过数，skippedItems 里写清了每条为什么被跳过（sourceUrl 已在库里 / 标题已在库里 / 缺 title）。
+核对结果只认这一次的回执，不要看主库 lastIntake，也不要拿别的回执凑数。处理完同目录会留一张 receipt-<原文件名>.json（例如 receipt-2026-12-09-193045.json）。等两秒读**这个文件**：created 是真正新增数，skipped 是跳过数，skippedItems 里写清了每条为什么被跳过（sourceUrl 已在库里 / 标题已在库里 / 缺 title）。回执没出现就说明这次没入库，换一个新的秒级文件名重写，不要把上次的 lastIntake 当成这次的结果。
 
-写完回报三行：新增 X 条、跳过 Y 条（来自回执，不是猜的）、以及回执里 skippedItems 的主要去重原因；再附这次的检索清单，一行一个，写成「概念 → 英文式」。`;
+写完回报三行：新增 X 条、跳过 Y 条（来自这一次的回执，不是猜的）、以及回执里 skippedItems 的主要去重原因；再附这次的检索清单，一行一个，写成「概念 → 英文式」。`;
   }
   return `你的运行环境在云端，写不到我电脑上的文件夹，所以不要尝试写文件、也不要假装写入成功。
 
@@ -246,21 +246,38 @@ function modeBlock(mode) {
 「searched」放我第 0 步那版检索清单（"原概念 → 英文检索式"），我要拿它反过来调关键词，所以别省。除了这一段 JSON 不要别的解释文字，我自己会把它存成 .json 丢进接收目录 ${inbox} ，或者贴进 Cluewell 的「导入」。`;
 }
 
+function activeRange() {
+  const daysEl = document.getElementById('daysInput');
+  const scoreEl = document.getElementById('scoreInput');
+  const cardsEl = document.getElementById('cardsInput');
+  const hasInput = cardsEl && cardsEl.value !== '';
+  const days = Math.max(1, Math.min(365, Math.round(Number(hasInput ? daysEl.value : guide.collectDays) || 7)));
+  const minScore = Math.max(0, Math.round(Number(hasInput ? scoreEl.value : guide.minScore) || 0));
+  const maxCards = Math.max(1, Math.min(60, Math.round(Number(hasInput ? cardsEl.value : guide.maxCards) || 8)));
+  return { days, minScore, maxCards };
+}
+
 function buildPrompt(tool) {
   const tagHint = (guide.tags && guide.tags.length) ? guide.tags.slice(0, 14).join('、') : 'SaaS、工具、副业、内容、AI、实体、本地生活';
   const kws = (guide.keywords || []).filter(Boolean);
-  const days = Math.max(1, Math.min(365, Math.round(Number(guide.collectDays) || 7)));
-  const minScore = Math.max(0, Math.round(Number(guide.minScore) || 0));
-  const maxCards = Math.max(1, Math.min(60, Math.round(Number(guide.maxCards) || 8)));
+  const { days, minScore, maxCards } = activeRange();
+  const base = guide.base || 'http://127.0.0.1:7788';
   const tParam = days <= 1 ? 'day' : (days <= 7 ? 'week' : (days <= 31 ? 'month' : 'year'));
   const rangeLine = minScore > 0
     ? `只看最近 ${days} 天、upvotes ≥ ${minScore} 的帖子`
     : `只看最近 ${days} 天的帖子，不设 upvotes 门槛（0 也行，但内容要具体）`;
   const kwBlock = kws.length
-    ? `${kws.map((k) => '- ' + k).join('\n')}\n\n每个关键词至少搜一遍；一条帖子同时命中两三个词更好。这些词可能是我写的产品形态、目标人群、具体痛点或技术方向，不要自行把它们缩窄成某个版块、某个标签。\n\n明显不沾边的，即使 upvotes 很高也跳过。凑不够 ${maxCards} 条就少写，不要为了填数放宽标准。`
+    ? `${kws.map((k) => '- ' + k).join('\n')}\n\n每个关键词至少搜一遍；一条帖子同时命中两三个词更好。这些词可能是我写的产品形态、目标人群、具体痛点或技术方向，不要自行把它们缩窄成某个版块、某个标签。\n\n明显不沾边的，即使 upvotes 很高也跳过。质量不够的不要为了凑数放进来；合格的要继续找，直到写满本次条数或检索式都用完。`
     : `我还没设检索关键词，这次先用下面几组当关键词（保持这个粒度，不要替换成版块名）：\n- 独立开发者的效率工具\n- 垂直行业的小 SaaS\n- 本地优先的桌面工具\n- AI 提效插件\n- 内容创作者的工具\n\n回报时提醒我一句：去主界面左侧「关注关键词」写上自己的词，下一次就按我的来。`;
   return `# 角色
 你是我的线索侦察员。任务是从 Reddit 找出值得做的小生意 / 小工具，写成卡片存进我本地的 Cluewell。
+
+# 本次条数（硬性，以接口当时的返回为准）
+写文件之前先请求 GET ${base}/api/guide ，读取 JSON 里的 maxCards（同时用它的 collectDays、minScore 覆盖下面写死的天数和 upvotes）。
+- 本次 cards 必须写满 maxCards 条：现在界面上是 ${maxCards} 条，但以你请求到的数字为准，提示词里的旧数字作废。
+- 合格帖子够就写满，禁止在 8 条或其他习惯数字上停下。多出来的不要写。
+- 只有检索式都用完、合格帖子确实不够时才可以少写，回报里写明差几条。
+- 接口请求失败时，才用提示词里的 ${maxCards} 作为条数。
 
 # 第 0 步：先把检索词准备好（这一步不要省）
 我写的关键词是随手记的，中英混着，甚至可能是一句需求而不是词。开搜之前你先自己加工，加工完不用问我确认（定时任务没人回话）：
@@ -285,7 +302,7 @@ function buildPrompt(tool) {
      · permalink 拼成完整链接：https://www.reddit.com + permalink
 3. ${rangeLine}
 4. 打开每条候选的正文和高赞评论，把关键信息提炼成一张卡片
-5. 从候选里挑质量最高的 ${maxCards} 条，按下面「写入方式」写进我的库
+5. 先 GET ${base}/api/guide 拿到 maxCards，再从候选里按质量从高到低取满这个数（现在是 ${maxCards}，以接口为准），按下面「写入方式」写进我的库
 6. 最后按「写入方式」里说的方式回报结果和检索清单
 
 # 我的关键词（原文，是唯一的筛选口径；先按第 0 步处理再用）
@@ -304,13 +321,14 @@ ${kwBlock}
 ${modeBlock(tool.mode)}
 
 # 硬性要求
-- 不许编造链接、upvotes 或评论内容；拿不到就换一条，宁可少写
+- 不许编造链接、upvotes 或评论内容；某一条拿不到就换一条，不要用编造补位
 - 不要写"为什么值得做""值不值得做"这类判断，也不要输出 takeaway 字段——判断由我自己来，你只负责把原帖事实讲清楚
 - 来源不限版块，但必须是真实存在的具体帖子链接，不要拿版块首页或搜索结果页糊弄
 - 一个概念翻译出多个义项时，选最贴近「小生意 / 小工具」的那个，不要选学术、招聘、纯技术文档的义项
 - 关键词翻不出合适英文时，用中文搜，别硬造英文词
 - 不要重复写已经有 sourceUrl 的帖子
 - 只往库里加卡片，不要修改或删除已有卡片
+- cards 的条数等于写入前 GET /api/guide 读到的 maxCards（当前 ${maxCards}）。禁止固定交 8 条
 - 中文写，专有名词保留英文`;
 }
 
@@ -337,6 +355,9 @@ function render() {
   if (document.activeElement !== sEl) sEl.value = Math.max(0, Math.round(Number(guide.minScore) || 0));
   const cEl = document.getElementById('cardsInput');
   if (document.activeElement !== cEl) cEl.value = Math.max(1, Math.round(Number(guide.maxCards) || 8));
+  const range = activeRange();
+  document.getElementById('rangeTip').textContent =
+    '当前 ' + range.days + ' 天、upvotes ≥ ' + range.minScore + '、最多 ' + range.maxCards + ' 条。改数字会立刻写进下面的提示词。';
   document.getElementById('prompt').value = buildPrompt(current);
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.dataset.key === current.key));
 }
@@ -396,6 +417,12 @@ async function saveRange() {
 
 ['daysInput', 'scoreInput', 'cardsInput'].forEach((id) => {
   const el = document.getElementById(id);
+  el.addEventListener('input', () => {
+    const range = activeRange();
+    document.getElementById('rangeTip').textContent =
+      '当前 ' + range.days + ' 天、upvotes ≥ ' + range.minScore + '、最多 ' + range.maxCards + ' 条。改数字会立刻写进下面的提示词。';
+    document.getElementById('prompt').value = buildPrompt(current);
+  });
   el.addEventListener('change', saveRange);
   el.addEventListener('blur', saveRange);
 });
